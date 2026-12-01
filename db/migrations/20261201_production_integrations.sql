@@ -4,6 +4,8 @@ CREATE EXTENSION IF NOT EXISTS btree_gist;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS duration_minutes integer NOT NULL DEFAULT 30 CHECK (duration_minutes BETWEEN 5 AND 480);
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS client_phone text;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS sms_consent boolean NOT NULL DEFAULT false;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS sms_consent_at timestamptz;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS sms_consent_source text;
 DROP INDEX IF EXISTS no_double_booking;
 DO $$ BEGIN
   ALTER TABLE bookings ADD CONSTRAINT bookings_no_overlapping_slots
