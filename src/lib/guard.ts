@@ -5,6 +5,7 @@ import { readSession } from './auth';
 import { query, type Ctx, type Role } from './db';
 import { getOrg, orgSlugFromHost, type Org } from './tenant';
 import { enforceRateLimit } from './rate-limit';
+import { isDeploymentOwner } from './owner';
 
 export type Auth = { org: Org; ctx: Ctx };
 type RouteContext<P> = { params: Promise<P> };
@@ -17,21 +18,23 @@ function safe<P>(fn: (req: Request, c: RouteContext<P>) => Promise<Response>) {
       if (e instanceof HttpError) return Response.json({ error: e.message }, { status: e.status });
       if (e instanceof ZodError) return Response.json({ error: 'Invalid request', fields: e.flatten().fieldErrors }, { status: 400 });
       if (e instanceof SyntaxError) return Response.json({ error: 'Invalid JSON' }, { status: 400 });
-      console.error(e);
+      // Do not leak provider, database, or environment details to callers.
+      console.error('Request failed:', e instanceof Error ? e.name : 'UnknownError');
       return Response.json({ error: 'Internal error' }, { status: 500 });
     }
   };
 }
 
-/** CSRF defence-in-depth on top of SameSite=Lax: reject cross-origin state-changing requests. */
+/** Reject cross-origin state-changing requests. SameSite cookies are additional defence. */
 function assertSameOrigin(req: Request) {
   if (req.method === 'GET' || req.method === 'HEAD') return;
   const origin = req.headers.get('origin');
-  if (!origin) return;
+  if (!origin) {
+    if (req.headers.get('sec-fetch-site') === 'cross-site') throw new HttpError(403, 'Cross-origin request blocked');
+    return;
+  }
   let host: string | null = null;
-  try {
-    host = new URL(origin).host;
-  } catch {}
+  try { host = new URL(origin).host; } catch {}
   if (host !== req.headers.get('host')) throw new HttpError(403, 'Cross-origin request blocked');
 }
 
@@ -42,7 +45,7 @@ export async function orgFromRequest(req: Request): Promise<Org> {
   return org;
 }
 
-/** For unauthenticated endpoints (login, signup, public booking). */
+/** Unauthenticated endpoints are throttled independently before their handlers run. */
 export const publicRoute = <P = Record<string, string>>(handler: (req: Request, params: P) => Promise<Response>) =>
   safe<P>(async (req, { params }) => {
     assertSameOrigin(req);
@@ -54,7 +57,11 @@ export const publicRoute = <P = Record<string, string>>(handler: (req: Request, 
     return handler(req, await params);
   });
 
-/** Guard for every authenticated endpoint. Role comes from a verified membership row. */
+/**
+ * This deployment is intentionally single-owner for the live demo.
+ * A valid session AND a database membership are required, and the account email
+ * must match OWNER_EMAIL from the server environment. Client-supplied roles are ignored.
+ */
 export const requireRole = <P = Record<string, string>>(
   allowed: Role[],
   handler: (req: Request, auth: Auth, params: P) => Promise<Response>,
@@ -64,12 +71,16 @@ export const requireRole = <P = Record<string, string>>(
     const org = await orgFromRequest(req);
     const userId = await readSession();
     if (!userId) throw new HttpError(401, 'Unauthenticated');
-    const { rows } = await query('SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2', [org.id, userId]);
-    const role = rows[0]?.role as Role | undefined;
-    if (!role || !allowed.includes(role)) throw new HttpError(403, 'Forbidden');
+    const result = await query(
+      'SELECT m.role, u.email FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.org_id = $1 AND m.user_id = $2',
+      [org.id, userId],
+    );
+    const membership = result.rows[0] as { role: Role; email: string } | undefined;
+    if (!membership || !allowed.includes(membership.role)) throw new HttpError(403, 'Forbidden');
+    if (!isDeploymentOwner(membership.email)) throw new HttpError(403, 'This private demo is restricted to its configured owner');
     const path = new URL(req.url).pathname;
     const scope = path.startsWith('/api/ai/') ? 'ai-api' : path.startsWith('/api/messages') ? 'messaging-api' : 'authenticated-api';
     const limit = scope === 'ai-api' ? 10 : scope === 'messaging-api' ? 20 : 120;
     await enforceRateLimit(req, scope + ':' + org.id, limit, 60, userId);
-    return handler(req, { org, ctx: { orgId: org.id, userId, role } }, await params);
+    return handler(req, { org, ctx: { orgId: org.id, userId, role: membership.role } }, await params);
   });
