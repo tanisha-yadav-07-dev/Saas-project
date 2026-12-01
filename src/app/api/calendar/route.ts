@@ -6,12 +6,13 @@ import { type Availability } from '@/lib/tenant';
 const Create = z.object({
   clientName: z.string().trim().min(1).max(100),
   clientEmail: z.string().email().toLowerCase(),
-  clientPhone: z.string().trim().max(30).optional(),
+  clientPhone: z.string().trim().regex(/^\\+[1-9]\\d{7,14}$/).optional(),
+  smsConsent: z.boolean().default(false),
   startsAt: z.string().datetime(),
   durationMinutes: z.number().int().min(5).max(480).default(30),
   memberId: z.string().uuid().optional(),
   privateNotes: z.string().max(5000).optional(),
-});
+}).refine(b => !b.smsConsent || !!b.clientPhone, { message: 'A phone number is required for SMS consent' });
 
 function insideHours(date: Date, durationMinutes: number, a: Availability) {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone: a.tz, weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(date);
@@ -52,7 +53,7 @@ export const POST = requireRole(['OWNER', 'ADMIN'], async (req, { org, ctx }) =>
         `INSERT INTO bookings (organization_id, assigned_member_id, client_name, client_email, client_phone, starts_at, duration_minutes, amount_cents, status, private_notes)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'confirmed',$9)
          RETURNING id, client_name, client_email, client_phone, starts_at, duration_minutes, status, assigned_member_id`,
-        [org.id, b.memberId ?? null, b.clientName, b.clientEmail, b.clientPhone ?? null, start, b.durationMinutes, org.price_cents, b.privateNotes ?? null],
+        [org.id, b.memberId ?? null, b.clientName, b.clientEmail, b.clientPhone ?? null, b.smsConsent, start, b.durationMinutes, org.price_cents, b.privateNotes ?? null],
       )).rows[0];
     } catch (e) {
       if (['23P01', '23505'].includes((e as { code?: string }).code ?? '')) throw new HttpError(409, 'That time overlaps an existing booking');
