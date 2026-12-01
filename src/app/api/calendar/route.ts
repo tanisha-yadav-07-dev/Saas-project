@@ -6,7 +6,7 @@ import { type Availability } from '@/lib/tenant';
 const Create = z.object({
   clientName: z.string().trim().min(1).max(100),
   clientEmail: z.string().email().toLowerCase(),
-  clientPhone: z.string().trim().regex(/^\\+[1-9]\\d{7,14}$/).optional(),
+  clientPhone: z.string().trim().regex(/^\+[1-9]\d{7,14}$/).optional(),
   smsConsent: z.boolean().default(false),
   startsAt: z.string().datetime(),
   durationMinutes: z.number().int().min(5).max(480).default(30),
@@ -50,8 +50,8 @@ export const POST = requireRole(['OWNER', 'ADMIN'], async (req, { org, ctx }) =>
     }
     try {
       return (await c.query(
-        `INSERT INTO bookings (organization_id, assigned_member_id, client_name, client_email, client_phone, starts_at, duration_minutes, amount_cents, status, private_notes)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'confirmed',$9)
+        `INSERT INTO bookings (organization_id, assigned_member_id, client_name, client_email, client_phone, sms_consent, starts_at, duration_minutes, amount_cents, status, private_notes)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'confirmed',$10)
          RETURNING id, client_name, client_email, client_phone, starts_at, duration_minutes, status, assigned_member_id`,
         [org.id, b.memberId ?? null, b.clientName, b.clientEmail, b.clientPhone ?? null, b.smsConsent, start, b.durationMinutes, org.price_cents, b.privateNotes ?? null],
       )).rows[0];
