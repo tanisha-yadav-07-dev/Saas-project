@@ -220,6 +220,7 @@ SECURITY DEFINER
 SET search_path = pg_catalog, public, app_private
 AS $$
 DECLARE
+  v_txid text := current_setting('app.current_txid', true);
   v_org text := current_setting('app.current_org_id', true);
   v_user text := current_setting('app.current_user_id', true);
   v_role text := current_setting('app.current_role', true);
@@ -228,12 +229,15 @@ DECLARE
   v_expected text;
 BEGIN
   SELECT secret INTO v_secret FROM app_private.rls_context_secret WHERE singleton = true;
-  IF v_secret IS NULL OR v_signature IS NULL OR v_org IS NULL OR v_role IS NULL THEN
+  IF v_secret IS NULL OR length(v_secret) < 64 OR v_signature IS NULL OR v_txid IS NULL OR v_org IS NULL OR v_role IS NULL THEN
+    RETURN false;
+  END IF;
+  IF v_txid <> txid_current()::text THEN
     RETURN false;
   END IF;
   v_expected := encode(
     public.hmac(
-      convert_to(coalesce(v_org, '') || '|' || coalesce(v_user, '') || '|' || coalesce(v_role, ''), 'UTF8'),
+      convert_to(v_txid || '|' || coalesce(v_org, '') || '|' || coalesce(v_user, '') || '|' || coalesce(v_role, ''), 'UTF8'),
       convert_to(v_secret, 'UTF8'),
       'sha256'
     ),

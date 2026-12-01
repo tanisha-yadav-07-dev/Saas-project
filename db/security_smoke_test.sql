@@ -1,5 +1,5 @@
 -- Executed against disposable PostgreSQL in CI after db/schema.sql.
--- Verifies forced RLS, no browser table access, signed context and tenant isolation.
+-- Verifies forced RLS, no browser table access, signed transaction context and tenant isolation.
 DO $$
 DECLARE
   t record;
@@ -31,7 +31,7 @@ BEGIN
 END $$;
 
 INSERT INTO app_private.rls_context_secret (singleton, secret)
-VALUES (true, 'ci-only-rls-context-secret-32-bytes-minimum')
+VALUES (true, '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef')
 ON CONFLICT (singleton) DO UPDATE SET secret = EXCLUDED.secret;
 
 INSERT INTO organizations (id, slug, name) VALUES
@@ -46,18 +46,21 @@ VALUES
 ON CONFLICT (id) DO NOTHING;
 
 BEGIN;
+SELECT set_config('app.current_txid', txid_current()::text, true);
 SELECT set_config('app.current_org_id', '10000000-0000-4000-8000-000000000001', true);
 SELECT set_config('app.current_user_id', '', true);
 SELECT set_config('app.current_role', 'OWNER', true);
 SELECT set_config(
   'app.current_signature',
   encode(public.hmac(
-    convert_to('10000000-0000-4000-8000-000000000001||OWNER', 'UTF8'),
-    convert_to('ci-only-rls-context-secret-32-bytes-minimum', 'UTF8'),
+    convert_to(txid_current()::text || '|10000000-0000-4000-8000-000000000001||OWNER', 'UTF8'),
+    convert_to('0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef', 'UTF8'),
     'sha256'
   ), 'hex'),
   true
 );
+SELECT current_setting('app.current_signature') AS saved_signature,
+       current_setting('app.current_txid') AS saved_txid \gset
 SET LOCAL ROLE app_user;
 
 DO $$
@@ -73,7 +76,7 @@ BEGIN
   END IF;
 END $$;
 
--- Changing the tenant or role without the server signature must invalidate context.
+-- Changing tenant/role values without a new server signature must invalidate context.
 SELECT set_config('app.current_org_id', '10000000-0000-4000-8000-000000000002', true);
 DO $$
 BEGIN
@@ -87,6 +90,22 @@ DO $$
 BEGIN
   IF (SELECT count(*) FROM organizations) <> 0 THEN
     RAISE EXCEPTION 'Forged SYSTEM role was accepted';
+  END IF;
+END $$;
+ROLLBACK;
+
+-- A signature stolen from an earlier transaction must not work in a new transaction.
+BEGIN;
+SELECT set_config('app.current_txid', :'saved_txid', true);
+SELECT set_config('app.current_org_id', '10000000-0000-4000-8000-000000000001', true);
+SELECT set_config('app.current_user_id', '', true);
+SELECT set_config('app.current_role', 'OWNER', true);
+SELECT set_config('app.current_signature', :'saved_signature', true);
+SET LOCAL ROLE app_user;
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM bookings) <> 0 THEN
+    RAISE EXCEPTION 'A previous transaction signature was replayed successfully';
   END IF;
 END $$;
 ROLLBACK;

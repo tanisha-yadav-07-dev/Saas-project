@@ -10,11 +10,11 @@ export type Ctx = { orgId: string; userId: string | null; role: Role | 'SYSTEM' 
 const g = globalThis as unknown as { pgPool?: Pool };
 const pool = () => (g.pgPool ??= new Pool({ connectionString: env('DATABASE_URL'), max: 10, ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: true } : undefined }));
 
-function signContext(ctx: Ctx): string {
+function signContext(ctx: Ctx, txid: string): string {
   const secret = env('RLS_CONTEXT_SECRET');
   if (secret.length < 64) throw new Error('RLS_CONTEXT_SECRET must be at least 64 characters (32 random bytes in hex)');
   return createHmac('sha256', secret)
-    .update(`${ctx.orgId}|${ctx.userId ?? ''}|${ctx.role}`, 'utf8')
+    .update(`${txid}|${ctx.orgId}|${ctx.userId ?? ''}|${ctx.role}`, 'utf8')
     .digest('hex');
 }
 
@@ -23,13 +23,16 @@ export async function transaction<T>(fn: (c: PoolClient) => Promise<T>, ctx?: Ct
   try {
     await c.query('BEGIN');
     if (ctx) {
-      const signature = signContext(ctx);
+      // Bind the signature to this PostgreSQL transaction so it cannot be replayed later.
+      const txid = String((await c.query('SELECT txid_current()::text AS txid')).rows[0].txid);
+      const signature = signContext(ctx, txid);
       await c.query(
-        `SELECT set_config('app.current_org_id', $1, true),
-                set_config('app.current_user_id', $2, true),
-                set_config('app.current_role', $3, true),
-                set_config('app.current_signature', $4, true)`,
-        [ctx.orgId, ctx.userId ?? '', ctx.role, signature],
+        `SELECT set_config('app.current_txid', $1, true),
+                set_config('app.current_org_id', $2, true),
+                set_config('app.current_user_id', $3, true),
+                set_config('app.current_role', $4, true),
+                set_config('app.current_signature', $5, true)`,
+        [txid, ctx.orgId, ctx.userId ?? '', ctx.role, signature],
       );
     }
     const result = await fn(c);
