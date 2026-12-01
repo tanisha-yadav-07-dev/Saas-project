@@ -48,7 +48,12 @@ export async function createSession(userId: string, domain?: string) {
 }
 
 export async function destroySession() {
-  (await cookies()).delete(COOKIE);
+  const jar = await cookies();
+  jar.delete(COOKIE);
+  if (process.env.NODE_ENV === 'production') {
+    const root = env('ROOT_DOMAIN').split(':')[0];
+    jar.set(COOKIE, '', { httpOnly: true, secure: true, sameSite: 'lax', path: '/', domain: `.${root}`, maxAge: 0 });
+  }
 }
 
 export async function readSession(): Promise<string | null> {
