@@ -1,8 +1,9 @@
 -- Executed against a disposable PostgreSQL instance in CI after db/schema.sql.
 -- Confirms RLS is enabled/forced and tenant predicates cannot be bypassed by normal app context.
 DO $$
-DECLARE t record;
-DECLARE r record;
+DECLARE
+  t record;
+  r record;
 BEGIN
   SELECT rolsuper, rolbypassrls INTO r FROM pg_roles WHERE rolname = 'app_user';
   IF NOT FOUND OR r.rolsuper OR r.rolbypassrls THEN
