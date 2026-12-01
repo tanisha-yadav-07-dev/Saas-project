@@ -50,8 +50,8 @@ export const POST = requireRole(['OWNER', 'ADMIN'], async (req, { org, ctx }) =>
     }
     try {
       return (await c.query(
-        `INSERT INTO bookings (organization_id, assigned_member_id, client_name, client_email, client_phone, sms_consent, starts_at, duration_minutes, amount_cents, status, private_notes)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'confirmed',$10)
+        `INSERT INTO bookings (organization_id, assigned_member_id, client_name, client_email, client_phone, sms_consent, sms_consent_at, sms_consent_source, starts_at, duration_minutes, amount_cents, status, private_notes)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'confirmed',$12)
          RETURNING id, client_name, client_email, client_phone, starts_at, duration_minutes, status, assigned_member_id`,
         [org.id, b.memberId ?? null, b.clientName, b.clientEmail, b.clientPhone ?? null, b.smsConsent, b.smsConsent ? new Date() : null, b.smsConsent ? 'internal_booking_v1' : null, start, b.durationMinutes, org.price_cents, b.privateNotes ?? null],
       )).rows[0];
