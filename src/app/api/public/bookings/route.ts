@@ -49,7 +49,7 @@ export const POST = publicRoute(async req => {
       bookingId = (await c.query(
         `INSERT INTO bookings (organization_id, assigned_member_id, client_name, client_email, client_phone, sms_consent, starts_at, amount_cents)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-        [org.id, b.memberId ?? null, b.clientName, b.clientEmail, b.clientPhone ?? null, b.smsConsent, start, org.price_cents],
+        [org.id, b.memberId ?? null, b.clientName, b.clientEmail, b.clientPhone ?? null, b.smsConsent, b.smsConsent ? new Date() : null, b.smsConsent ? 'public_booking_v1' : null, start, org.price_cents],
       )).rows[0].id;
     } catch (e) {
       if (['23505', '23P01'].includes((e as { code?: string }).code ?? '')) throw new HttpError(409, 'That time slot was just taken');
