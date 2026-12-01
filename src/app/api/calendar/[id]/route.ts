@@ -1,9 +1,10 @@
+import { after } from 'next/server';
 import { z } from 'zod';
 import { withTenant } from '@/lib/db';
 import { HttpError, requireRole } from '@/lib/guard';
 import { stripe } from '@/lib/stripe';
 import { bookingPayload, fireWebhook } from '@/lib/webhooks';
-import { after } from 'next/server';
+import type { Availability } from '@/lib/tenant';
 
 type P = { id: string };
 const Id = z.string().uuid();
@@ -14,8 +15,25 @@ const Update = z.object({
   status: z.enum(['pending', 'confirmed']).optional(),
 }).refine(v => Object.keys(v).length > 0);
 
+function withinHours(date: Date, duration: number, a: Availability) {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: a.tz, weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(date);
+  const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(parts.find(p => p.type === 'weekday')!.value);
+  const minuteOfDay = Number(parts.find(p => p.type === 'hour')!.value) * 60 + Number(parts.find(p => p.type === 'minute')!.value);
+  return a.weekdays.includes(weekday) && minuteOfDay >= a.startHour * 60 && minuteOfDay + duration <= a.endHour * 60;
+}
+
 export const PATCH = requireRole<P>(['OWNER', 'ADMIN'], async (req, { org, ctx }, { id }) => {
   const b = Update.parse(await req.json());
+  const current = await withTenant(ctx, async c => (await c.query(
+    'SELECT starts_at, duration_minutes FROM bookings WHERE id = $1 AND organization_id = $2 AND status <> $3',
+    [Id.parse(id), org.id, 'canceled'],
+  )).rows[0]);
+  if (!current) throw new HttpError(404, 'Booking not found');
+  const nextStart = b.startsAt ? new Date(b.startsAt) : new Date(current.starts_at);
+  const nextDuration = b.durationMinutes ?? Number(current.duration_minutes);
+  if ((b.startsAt || b.durationMinutes) && (nextStart <= new Date() || !withinHours(nextStart, nextDuration, org.availability))) {
+    throw new HttpError(422, 'The updated time is outside configured availability');
+  }
   if (b.memberId) {
     const member = await withTenant(ctx, c => c.query('SELECT 1 FROM memberships WHERE org_id = $1 AND user_id = $2', [org.id, b.memberId]));
     if (!member.rowCount) throw new HttpError(422, 'Unknown team member');
