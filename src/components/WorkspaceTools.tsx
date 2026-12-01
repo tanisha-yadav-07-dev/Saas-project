@@ -158,7 +158,7 @@ export default function WorkspaceTools({ bookings }: { bookings: Booking[] }) {
         <input value={newName} onChange={e => setNewName(e.target.value)} placeholder="Client name" maxLength={100} required />
         <input type="email" value={newEmail} onChange={e => setNewEmail(e.target.value)} placeholder="Client email" required />
         {!editingId && <>
-          <input type="tel" value={newPhone} onChange={e => setNewPhone(e.target.value)} placeholder="Phone (+countrycode...)" pattern="\\+[1-9][0-9]{7,14}" />
+          <input type="tel" value={newPhone} onChange={e => setNewPhone(e.target.value)} placeholder="Phone (+countrycode...)" pattern="\+[1-9][0-9]{7,14}" />
           <label><input type="checkbox" checked={smsConsent} onChange={e => setSmsConsent(e.target.checked)} /> Client explicitly agreed to booking-related SMS</label>
         </>}
         <input type="datetime-local" value={newWhen} onChange={e => setNewWhen(e.target.value)} required />
