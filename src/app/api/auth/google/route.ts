@@ -4,11 +4,9 @@ import { NextResponse } from 'next/server';
 import { env } from '@/lib/env';
 import { HttpError, publicRoute } from '@/lib/guard';
 import { orgSlugFromHost } from '@/lib/tenant';
+import { googleCookieDomain } from '@/lib/google-oauth';
 
 const cookieName = 'google_oauth_state';
-const rootDomain = () => env('ROOT_DOMAIN').split(':')[0];
-export const googleCookieDomain = () => `.${rootDomain()}`;
-
 export const GET = publicRoute(async req => {
   const slug = orgSlugFromHost(req.headers.get('host'));
   if (!slug) throw new HttpError(400, 'Open Google sign-in from your organization subdomain');
