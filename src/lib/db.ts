@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { Pool, type PoolClient } from 'pg';
 import { env } from './env';
 
@@ -8,16 +9,26 @@ export type Ctx = { orgId: string; userId: string | null; role: Role | 'SYSTEM' 
 const g = globalThis as unknown as { pgPool?: Pool };
 const pool = () => (g.pgPool ??= new Pool({ connectionString: env('DATABASE_URL'), max: 10, ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: true } : undefined }));
 
+function signContext(ctx: Ctx): string {
+  const secret = env('RLS_CONTEXT_SECRET');
+  if (secret.length < 64) throw new Error('RLS_CONTEXT_SECRET must be at least 64 characters (32 random bytes in hex)');
+  return createHmac('sha256', secret)
+    .update(`${ctx.orgId}|${ctx.userId ?? ''}|${ctx.role}`, 'utf8')
+    .digest('hex');
+}
+
 export async function transaction<T>(fn: (c: PoolClient) => Promise<T>, ctx?: Ctx): Promise<T> {
   const c = await pool().connect();
   try {
     await c.query('BEGIN');
     if (ctx) {
+      const signature = signContext(ctx);
       await c.query(
         `SELECT set_config('app.current_org_id', $1, true),
                 set_config('app.current_user_id', $2, true),
-                set_config('app.current_role', $3, true)`,
-        [ctx.orgId, ctx.userId ?? '', ctx.role],
+                set_config('app.current_role', $3, true),
+                set_config('app.current_signature', $4, true)`,
+        [ctx.orgId, ctx.userId ?? '', ctx.role, signature],
       );
     }
     const result = await fn(c);
@@ -31,11 +42,9 @@ export async function transaction<T>(fn: (c: PoolClient) => Promise<T>, ctx?: Ct
   }
 }
 
-/** Runs a trusted server-only query under the restricted SYSTEM RLS policy.
- * Never pass user-controlled SQL; values must always be parameterized.
- */
+/** Runs trusted server-only SQL under a signed SYSTEM context. Never pass user-controlled SQL. */
 export const query = (text: string, params?: unknown[]) =>
   transaction(c => c.query(text, params), { orgId: '00000000-0000-0000-0000-000000000000', userId: null, role: 'SYSTEM' });
 
-/** Runs tenant data queries under transaction-local RLS context (safe with pooled connections). */
+/** Runs tenant data queries under a cryptographically verified, transaction-local RLS context. */
 export const withTenant = <T>(ctx: Ctx, fn: (c: PoolClient) => Promise<T>) => transaction(fn, ctx);

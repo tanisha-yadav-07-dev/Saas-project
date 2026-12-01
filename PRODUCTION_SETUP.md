@@ -11,6 +11,7 @@ Copy `.env.example` to `.env.local` for local development, or add the same varia
 | `DATABASE_URL` | Yes | Supabase PostgreSQL connection string for the restricted `app_user` database role |
 | `ROOT_DOMAIN` | Yes | Root domain used for tenant subdomains (for local development: `localhost:3000`) |
 | `SESSION_SECRET` | Yes | Random secret of at least 32 characters for signed session cookies and OAuth state |
+| `RLS_CONTEXT_SECRET` | Yes | 32 random bytes in hex; same value is stored in the protected database secret table and server environment |
 | `OWNER_EMAIL` | Yes | Exact verified Google email allowed to sign in and access the private demo |
 | `ALLOW_LIVE_PAYMENTS` | No | Must remain `false` for a demo; live Stripe keys are blocked unless explicitly enabled |
 | `GOOGLE_CLIENT_ID` | For Google sign-in | Google OAuth 2.0 client ID |
@@ -37,6 +38,23 @@ For Supabase, create/use a dedicated `app_user` role that does not own protected
 For this private demo, set `OWNER_EMAIL` to the exact Google account you control. Do not place the address in client code or commit it to Git. Public registration and password sign-in are disabled; only a verified Google sign-in matching this allowlist can create a session. The matching user and an `OWNER` membership must already exist in the database. Other Google accounts are rejected, even if they know a tenant URL.
 
 Keep `ALLOW_LIVE_PAYMENTS=false` and use only Stripe test-mode keys for demonstrations. Application request limits are not provider billing caps; configure separate spend limits/alerts in xAI, Twilio, and Resend dashboards before entering their keys.
+
+Generate both secrets separately:
+
+```bash
+openssl rand -base64 48
+openssl rand -hex 32
+```
+
+After applying the security migration, insert the second value into the private database table using the Supabase SQL Editor as the database owner, then set that exact same value as `RLS_CONTEXT_SECRET` in the hosting provider:
+
+```sql
+INSERT INTO app_private.rls_context_secret (singleton, secret)
+VALUES (true, 'PASTE_THE_64_CHARACTER_HEX_VALUE_HERE')
+ON CONFLICT (singleton) DO UPDATE SET secret = EXCLUDED.secret;
+```
+
+Do not give `app_user` access to `app_private` or its secret table. The application signs every transaction's tenant/user/role context with this key; RLS rejects altered or unsigned context. The app intentionally fails closed until the matching key is configured.
 
 Generate a session secret with:
 

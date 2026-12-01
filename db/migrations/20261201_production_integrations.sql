@@ -7,15 +7,34 @@ ALTER TABLE bookings ADD COLUMN IF NOT EXISTS sms_consent boolean NOT NULL DEFAU
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS sms_consent_at timestamptz;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS sms_consent_source text;
 DROP INDEX IF EXISTS no_double_booking;
-DO $$ BEGIN
-  ALTER TABLE bookings ADD CONSTRAINT bookings_no_overlapping_slots
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS ends_at timestamptz;
+UPDATE bookings
+   SET ends_at = starts_at + (duration_minutes * interval '1 minute')
+ WHERE ends_at IS NULL;
+ALTER TABLE bookings ALTER COLUMN ends_at SET NOT NULL;
+
+CREATE OR REPLACE FUNCTION public.set_booking_ends_at()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog
+AS $$
+BEGIN
+  NEW.ends_at := NEW.starts_at + (NEW.duration_minutes * interval '1 minute');
+  RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS bookings_set_ends_at ON bookings;
+CREATE TRIGGER bookings_set_ends_at
+BEFORE INSERT OR UPDATE ON bookings
+FOR EACH ROW EXECUTE FUNCTION public.set_booking_ends_at();
+
+ALTER TABLE bookings DROP CONSTRAINT IF EXISTS bookings_no_overlapping_slots;
+ALTER TABLE bookings ADD CONSTRAINT bookings_no_overlapping_slots
   EXCLUDE USING gist (
     organization_id WITH =,
     (coalesce(assigned_member_id, '00000000-0000-0000-0000-000000000000'::uuid)) WITH =,
-    (tstzrange(starts_at, starts_at + make_interval(mins => duration_minutes), '[)')) WITH &&
+    (tstzrange(starts_at, ends_at, '[)')) WITH &&
   ) WHERE (status <> 'canceled');
-EXCEPTION WHEN duplicate_object THEN NULL;
-END $$;
 CREATE TABLE IF NOT EXISTS messages (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   organization_id uuid NOT NULL REFERENCES organizations ON DELETE CASCADE,
