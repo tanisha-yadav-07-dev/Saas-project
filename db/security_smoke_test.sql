@@ -1,5 +1,5 @@
--- Executed against a disposable PostgreSQL instance in CI after db/schema.sql.
--- Confirms RLS is enabled/forced and tenant predicates cannot be bypassed by normal app context.
+-- Executed against disposable PostgreSQL in CI after db/schema.sql.
+-- Verifies forced RLS, no browser table access, signed context and tenant isolation.
 DO $$
 DECLARE
   t record;
@@ -24,7 +24,15 @@ BEGIN
      has_table_privilege('authenticated', 'public.bookings', 'SELECT') THEN
     RAISE EXCEPTION 'Browser roles must not have direct table access';
   END IF;
+  IF has_schema_privilege('app_user', 'app_private', 'USAGE') OR
+     has_table_privilege('app_user', 'app_private.rls_context_secret', 'SELECT') THEN
+    RAISE EXCEPTION 'app_user must not access the private RLS signing key';
+  END IF;
 END $$;
+
+INSERT INTO app_private.rls_context_secret (singleton, secret)
+VALUES (true, 'ci-only-rls-context-secret-32-bytes-minimum')
+ON CONFLICT (singleton) DO UPDATE SET secret = EXCLUDED.secret;
 
 INSERT INTO organizations (id, slug, name) VALUES
   ('10000000-0000-4000-8000-000000000001', 'tenant-one', 'Tenant One'),
@@ -37,11 +45,20 @@ VALUES
   ('20000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000002', 'Two', 'two@example.test', now() + interval '1 day', 1000)
 ON CONFLICT (id) DO NOTHING;
 
-SET ROLE app_user;
 BEGIN;
 SELECT set_config('app.current_org_id', '10000000-0000-4000-8000-000000000001', true);
 SELECT set_config('app.current_user_id', '', true);
 SELECT set_config('app.current_role', 'OWNER', true);
+SELECT set_config(
+  'app.current_signature',
+  encode(public.hmac(
+    convert_to('10000000-0000-4000-8000-000000000001||OWNER', 'UTF8'),
+    convert_to('ci-only-rls-context-secret-32-bytes-minimum', 'UTF8'),
+    'sha256'
+  ), 'hex'),
+  true
+);
+SET LOCAL ROLE app_user;
 
 DO $$
 BEGIN
@@ -56,12 +73,20 @@ BEGIN
   END IF;
 END $$;
 
-SELECT set_config('app.current_role', 'MEMBER', true);
+-- Changing the tenant or role without the server signature must invalidate context.
+SELECT set_config('app.current_org_id', '10000000-0000-4000-8000-000000000002', true);
 DO $$
 BEGIN
   IF (SELECT count(*) FROM bookings) <> 0 THEN
-    RAISE EXCEPTION 'Unassigned member must not see unassigned bookings';
+    RAISE EXCEPTION 'Forged tenant context was accepted';
+  END IF;
+END $$;
+
+SELECT set_config('app.current_role', 'SYSTEM', true);
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM organizations) <> 0 THEN
+    RAISE EXCEPTION 'Forged SYSTEM role was accepted';
   END IF;
 END $$;
 ROLLBACK;
-RESET ROLE;
