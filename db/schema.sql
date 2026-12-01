@@ -198,7 +198,7 @@ LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, public, app_private
-AS $
+AS $$
 DECLARE
   v_org text := current_setting('app.current_org_id', true);
   v_user text := current_setting('app.current_user_id', true);
@@ -221,37 +221,37 @@ BEGIN
   );
   RETURN v_signature = v_expected;
 END;
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION public.app_org()
 RETURNS uuid
 LANGUAGE sql STABLE
-AS $
+AS $$
   SELECT CASE WHEN public.app_context_valid()
     THEN nullif(current_setting('app.current_org_id', true), '')::uuid
     ELSE NULL
   END
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION public.app_uid()
 RETURNS uuid
 LANGUAGE sql STABLE
-AS $
+AS $$
   SELECT CASE WHEN public.app_context_valid()
     THEN nullif(current_setting('app.current_user_id', true), '')::uuid
     ELSE NULL
   END
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION public.app_role()
 RETURNS text
 LANGUAGE sql STABLE
-AS $
+AS $$
   SELECT CASE WHEN public.app_context_valid()
     THEN nullif(current_setting('app.current_role', true), '')
     ELSE NULL
   END
-$;
+$$;
 
 REVOKE ALL ON FUNCTION public.app_context_valid() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.app_context_valid() TO app_user;
