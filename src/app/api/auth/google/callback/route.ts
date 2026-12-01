@@ -5,7 +5,7 @@ import { createSession } from '@/lib/auth';
 import { env } from '@/lib/env';
 import { query } from '@/lib/db';
 import { getOrg, orgUrl } from '@/lib/tenant';
-import { googleCookieDomain } from '../route';
+import { googleCookieDomain } from '@/lib/google-oauth';
 
 type State = { nonce: string; slug: string; issuedAt: number };
 
