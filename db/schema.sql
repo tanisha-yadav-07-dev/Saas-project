@@ -229,7 +229,7 @@ DECLARE
   v_expected text;
 BEGIN
   SELECT secret INTO v_secret FROM app_private.rls_context_secret WHERE singleton = true;
-  IF v_secret IS NULL OR v_signature IS NULL OR v_txid IS NULL OR v_org IS NULL OR v_role IS NULL THEN
+  IF v_secret IS NULL OR length(v_secret) < 64 OR v_signature IS NULL OR v_txid IS NULL OR v_org IS NULL OR v_role IS NULL THEN
     RETURN false;
   END IF;
   IF v_txid <> txid_current()::text THEN
