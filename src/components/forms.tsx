@@ -21,19 +21,10 @@ function useAction() {
 }
 
 export function LoginForm() {
-  const { error, busy, run } = useAction();
-  const submit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault(); const f = new FormData(e.currentTarget);
-    run(async () => {
-      await api('/api/auth/login', 'POST', { email: f.get('email'), password: f.get('password') });
-      location.href = '/dashboard';
-    });
-  };
-  return <form onSubmit={submit}>
-    <p><input name="email" type="email" placeholder="Email" required autoComplete="username" /></p>
-    <p><input name="password" type="password" placeholder="Password" required autoComplete="current-password" /></p>
-    <button disabled={busy}>Sign in</button><p><a href="/api/auth/google">Continue with Google</a></p>{error && <p role="alert">{error}</p>}
-  </form>;
+  return <section>
+    <p>This private demo is available only to its configured owner.</p>
+    <p><a href="/api/auth/google">Continue with Google</a></p>
+  </section>;
 }
 
 export function BookingForm() {
@@ -79,7 +70,7 @@ export function BookingForm() {
   return <form onSubmit={submit}>
     <p><input name="name" placeholder="Your name" required maxLength={100} /></p>
     <p><input name="email" type="email" placeholder="Email" required /></p>
-    <p><input name="phone" type="tel" placeholder="Phone (international format, e.g. +919876543210)" pattern="\+[1-9][0-9]{7,14}" /></p>
+    <p><input name="phone" type="tel" placeholder="Phone (international format, e.g. +919876543210)" pattern="\\+[1-9][0-9]{7,14}" /></p>
     <p><label>Choose a day <input type="date" value={day} min={new Date().toISOString().slice(0, 10)} onChange={e => { setDay(e.target.value); setSlots([]); setSlot(''); }} required /></label>{' '}
       <button type="button" disabled={loadingSlots || !day} onClick={() => void findSlots().catch(e => setSlots([]))}>{loadingSlots ? 'Checking…' : 'Find available times'}</button></p>
     {slots.length > 0 ? <p><label>Available time ({timezone}) <select value={slot} onChange={e => setSlot(e.target.value)} required>
