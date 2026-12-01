@@ -13,12 +13,13 @@ const Create = z.object({
   privateNotes: z.string().max(5000).optional(),
 });
 
-function insideHours(date: Date, a: Availability) {
+function insideHours(date: Date, durationMinutes: number, a: Availability) {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone: a.tz, weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(date);
   const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(parts.find(p => p.type === 'weekday')!.value);
   const hour = Number(parts.find(p => p.type === 'hour')!.value);
   const minute = Number(parts.find(p => p.type === 'minute')!.value);
-  return a.weekdays.includes(weekday) && hour >= a.startHour && hour * 60 + minute + 30 <= a.endHour * 60;
+  const start = hour * 60 + minute;
+  return a.weekdays.includes(weekday) && start >= a.startHour * 60 && start + durationMinutes <= a.endHour * 60;
 }
 
 export const GET = requireRole(['OWNER', 'ADMIN', 'MEMBER'], async (req, { org, ctx }) => {
@@ -40,7 +41,7 @@ export const GET = requireRole(['OWNER', 'ADMIN', 'MEMBER'], async (req, { org, 
 export const POST = requireRole(['OWNER', 'ADMIN'], async (req, { org, ctx }) => {
   const b = Create.parse(await req.json());
   const start = new Date(b.startsAt);
-  if (start <= new Date() || !insideHours(start, org.availability)) throw new HttpError(422, 'The selected time is outside configured availability');
+  if (start <= new Date() || !insideHours(start, b.durationMinutes, org.availability)) throw new HttpError(422, 'The selected time is outside configured availability');
   const result = await withTenant(ctx, async c => {
     if (b.memberId) {
       const member = await c.query('SELECT 1 FROM memberships WHERE org_id = $1 AND user_id = $2', [org.id, b.memberId]);
