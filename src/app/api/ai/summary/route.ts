@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { withTenant } from '@/lib/db';
-export const maxDuration = 60;
 import { HttpError, requireRole } from '@/lib/guard';
 import { xaiChat } from '@/lib/providers';
+
+export const maxDuration = 60;
 
 const Body = z.object({ bookingId: z.string().uuid() });
 
