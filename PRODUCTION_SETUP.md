@@ -10,7 +10,10 @@ Copy `.env.example` to `.env.local` for local development, or add the same varia
 |---|---:|---|
 | `DATABASE_URL` | Yes | Supabase PostgreSQL connection string for the restricted `app_user` database role |
 | `ROOT_DOMAIN` | Yes | Root domain used for tenant subdomains (for local development: `localhost:3000`) |
-| `SESSION_SECRET` | Yes | Random secret of at least 32 characters for signed session cookies |
+| `SESSION_SECRET` | Yes | Random secret of at least 32 characters for signed session cookies and OAuth state |
+| `GOOGLE_CLIENT_ID` | For Google sign-in | Google OAuth 2.0 client ID |
+| `GOOGLE_CLIENT_SECRET` | For Google sign-in | Google OAuth 2.0 client secret |
+| `GOOGLE_REDIRECT_URI` | For Google sign-in | Exact callback URL configured in Google Cloud Console |
 | `STRIPE_SECRET_KEY` | Yes | Stripe secret key; use `sk_test_...` while testing |
 | `STRIPE_WEBHOOK_SECRET` | Yes | Signing secret for the Stripe platform webhook |
 | `STRIPE_CONNECT_WEBHOOK_SECRET` | Yes | Signing secret for the Stripe Connect webhook |
@@ -45,6 +48,7 @@ For a brand-new database, run `db/schema.sql` as the schema owner instead.
 
 ## 3. Provider setup
 
+- **Google sign-in:** create a Web application OAuth client in Google Cloud Console. Add the exact `GOOGLE_REDIRECT_URI` as an authorized redirect URI (for example, `https://app.your-domain.com/api/auth/google/callback`). Add the app root domain to authorized JavaScript origins. Google sign-in is for an existing user account that is already a member of the tenant; it does not silently create an organization or link an unverified email. The OAuth state is signed and expires after 10 minutes.
 - **xAI:** create an API key in the xAI Console and set `XAI_API_KEY`. The integration calls the xAI Responses API and defaults to `grok-4.7`. Prompts use `store: false`.
 - **Resend:** verify your sending domain, create an API key, and set `EMAIL_FROM` to an address on that verified domain. Successful Stripe-paid bookings trigger a confirmation email; staff can also send email from the dashboard.
 - **Twilio:** configure a permitted sender number and set the three Twilio variables. Phone numbers are validated in E.164 format. The application refuses to send SMS unless the booking stores explicit SMS consent and its timestamp/source.
