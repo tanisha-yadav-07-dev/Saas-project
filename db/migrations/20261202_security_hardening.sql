@@ -5,9 +5,29 @@ BEGIN;
 DO $$
 DECLARE r record;
 BEGIN
-  SELECT rolsuper, rolbypassrls INTO r FROM pg_roles WHERE rolname = 'app_user';
+  SELECT rolsuper, rolbypassrls, rolcreatedb, rolcreaterole, rolreplication
+    INTO r FROM pg_roles WHERE rolname = 'app_user';
   IF NOT FOUND THEN RAISE EXCEPTION 'Create app_user before applying this migration'; END IF;
-  IF r.rolsuper OR r.rolbypassrls THEN RAISE EXCEPTION 'app_user must not be SUPERUSER or BYPASSRLS'; END IF;
+  IF r.rolsuper OR r.rolbypassrls OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication THEN
+    RAISE EXCEPTION 'app_user must not have superuser, BYPASSRLS, database/role creation, or replication privileges';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'S')
+      AND c.relowner = (SELECT oid FROM pg_roles WHERE rolname = 'app_user')
+  ) THEN
+    RAISE EXCEPTION 'app_user must not own public tables, views, materialized views, or sequences';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_auth_members m
+    JOIN pg_roles granted_role ON granted_role.oid = m.roleid
+    WHERE m.member = (SELECT oid FROM pg_roles WHERE rolname = 'app_user')
+      AND (granted_role.rolsuper OR granted_role.rolbypassrls OR granted_role.rolcreaterole
+           OR granted_role.rolcreatedb OR granted_role.rolreplication)
+  ) THEN
+    RAISE EXCEPTION 'app_user must not be a member of a privileged database role';
+  END IF;
 END $$;
 
 -- Authenticate the transaction-local RLS context with a server-held HMAC.
