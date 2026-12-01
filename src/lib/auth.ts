@@ -30,7 +30,7 @@ export async function verifyPassword(password: string, stored?: string): Promise
   return timingSafeEqual(actual, expected) && stored !== undefined;
 }
 
-export async function createSession(userId: string) {
+export async function createSession(userId: string, domain?: string) {
   const token = await new SignJWT({})
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(userId)
@@ -43,6 +43,7 @@ export async function createSession(userId: string) {
     sameSite: 'lax',
     path: '/',
     maxAge: MAX_AGE,
+    ...(domain ? { domain } : {}),
   });
 }
 
