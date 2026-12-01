@@ -102,7 +102,7 @@ ALTER TABLE bookings ADD COLUMN IF NOT EXISTS sms_consent boolean NOT NULL DEFAU
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS sms_consent_at timestamptz;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS sms_consent_source text;
 DROP INDEX IF EXISTS no_double_booking;
-DO $$$ BEGIN
+DO $$ BEGIN
   ALTER TABLE bookings ADD CONSTRAINT bookings_no_overlapping_slots
   EXCLUDE USING gist (
     organization_id WITH =,
