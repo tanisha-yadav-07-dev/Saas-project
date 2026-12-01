@@ -13,10 +13,24 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: saas
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d saas"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
       ROOT_DOMAIN: localhost:3000
       SESSION_SECRET: ci-only-session-secret-change-before-deploy-123456789
-      DATABASE_URL: postgresql://app_user:ci-only@127.0.0.1:5432/saas
+      DATABASE_URL: postgresql://postgres:ci-only@localhost:5432/saas
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,4 +38,11 @@ jobs:
           node-version: 22
       - run: npm install --no-audit --no-fund
       - run: npm run typecheck
+      - name: Prepare database roles
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE app_user LOGIN PASSWORD 'ci-app-user-only' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS; CREATE ROLE anon; CREATE ROLE authenticated;"
+      - name: Apply fresh schema and hardening
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/schema.sql
+      - name: Verify RLS and tenant isolation
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/security_smoke_test.sql
       - run: npm run build
