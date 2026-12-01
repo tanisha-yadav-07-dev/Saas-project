@@ -1,4 +1,5 @@
 import { z } from 'zod';
+export const maxDuration = 60;
 import { withTenant } from '@/lib/db';
 import { HttpError, requireRole } from '@/lib/guard';
 import { xaiChat } from '@/lib/providers';
