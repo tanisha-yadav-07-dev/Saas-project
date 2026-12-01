@@ -27,7 +27,7 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const jar = await cookies();
   const stateCookie = jar.get('google_oauth_state')?.value;
-  jar.delete('google_oauth_state');
+  jar.set('google_oauth_state', '', {\n    httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax',\n    path: '/api/auth/google/callback', domain: googleCookieDomain(), maxAge: 0,\n  });
   const state = validState(stateCookie, url.searchParams.get('state'));
   if (!state) return new Response('Invalid or expired Google sign-in state', { status: 400 });
   const loginUrl = orgUrl(state.slug, '/login?error=google_sign_in_failed');
