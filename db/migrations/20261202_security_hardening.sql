@@ -10,6 +10,83 @@ BEGIN
   IF r.rolsuper OR r.rolbypassrls THEN RAISE EXCEPTION 'app_user must not be SUPERUSER or BYPASSRLS'; END IF;
 END $$;
 
+-- Authenticate the transaction-local RLS context with a server-held HMAC.
+-- app_user can set custom GUCs, so plain set_config values must never be trusted.
+REVOKE CREATE ON SCHEMA public FROM PUBLIC, anon, authenticated, app_user;
+CREATE SCHEMA IF NOT EXISTS app_private;
+REVOKE ALL ON SCHEMA app_private FROM PUBLIC, anon, authenticated, app_user;
+
+CREATE TABLE IF NOT EXISTS app_private.rls_context_secret (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+  secret text NOT NULL
+);
+REVOKE ALL ON TABLE app_private.rls_context_secret FROM PUBLIC, anon, authenticated, app_user;
+
+CREATE OR REPLACE FUNCTION public.app_context_valid()
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public, app_private
+AS $
+DECLARE
+  v_org text := current_setting('app.current_org_id', true);
+  v_user text := current_setting('app.current_user_id', true);
+  v_role text := current_setting('app.current_role', true);
+  v_signature text := current_setting('app.current_signature', true);
+  v_secret text;
+  v_expected text;
+BEGIN
+  SELECT secret INTO v_secret FROM app_private.rls_context_secret WHERE singleton = true;
+  IF v_secret IS NULL OR v_signature IS NULL OR v_org IS NULL OR v_role IS NULL THEN
+    RETURN false;
+  END IF;
+  v_expected := encode(
+    public.hmac(
+      convert_to(coalesce(v_org, '') || '|' || coalesce(v_user, '') || '|' || coalesce(v_role, ''), 'UTF8'),
+      convert_to(v_secret, 'UTF8'),
+      'sha256'
+    ),
+    'hex'
+  );
+  RETURN v_signature = v_expected;
+END;
+$;
+
+CREATE OR REPLACE FUNCTION public.app_org()
+RETURNS uuid
+LANGUAGE sql STABLE
+AS $
+  SELECT CASE WHEN public.app_context_valid()
+    THEN nullif(current_setting('app.current_org_id', true), '')::uuid
+    ELSE NULL
+  END
+$;
+
+CREATE OR REPLACE FUNCTION public.app_uid()
+RETURNS uuid
+LANGUAGE sql STABLE
+AS $
+  SELECT CASE WHEN public.app_context_valid()
+    THEN nullif(current_setting('app.current_user_id', true), '')::uuid
+    ELSE NULL
+  END
+$;
+
+CREATE OR REPLACE FUNCTION public.app_role()
+RETURNS text
+LANGUAGE sql STABLE
+AS $
+  SELECT CASE WHEN public.app_context_valid()
+    THEN nullif(current_setting('app.current_role', true), '')
+    ELSE NULL
+  END
+$;
+
+REVOKE ALL ON FUNCTION public.app_context_valid() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.app_context_valid() TO app_user;
+GRANT EXECUTE ON FUNCTION public.app_org(), public.app_uid(), public.app_role() TO app_user;
+
 -- No browser-facing Supabase role may query application tables directly.
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC, anon, authenticated;
