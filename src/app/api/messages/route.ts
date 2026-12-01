@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { withTenant } from '@/lib/db';
 import { HttpError, requireRole } from '@/lib/guard';
 import { sendEmail, sendSms } from '@/lib/providers';
+import { enforceRateLimit } from '@/lib/rate-limit';
 
 const Body = z.object({
   bookingId: z.string().uuid(),
@@ -13,6 +14,9 @@ const Body = z.object({
 /** Sends and audits a tenant-scoped outbound client message. SMS requires recorded consent. */
 export const POST = requireRole(['OWNER', 'ADMIN', 'MEMBER'], async (req, { ctx }) => {
   const b = Body.parse(await req.json());
+  const hourlyLimit = Number(process.env.OUTBOUND_MESSAGES_PER_HOUR_PER_ORG ?? 30);
+  if (!Number.isInteger(hourlyLimit) || hourlyLimit < 1 || hourlyLimit > 2000) throw new Error('Message rate limit configuration is invalid');
+  await enforceRateLimit(req, 'outbound-message:' + b.channel + ':' + ctx.orgId, hourlyLimit, 3600, ctx.orgId);
   const booking = await withTenant(ctx, async c => (await c.query(
     'SELECT id, client_email, client_phone, sms_consent FROM bookings WHERE id = $1 AND organization_id = $2',
     [b.bookingId, ctx.orgId],
