@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { query } from './db';
-import { HttpError } from './guard';
+import { HttpError } from './errors';
 
 function clientAddress(req: Request) {
   // On Vercel, x-real-ip is platform-populated. Do not trust arbitrary user-supplied
