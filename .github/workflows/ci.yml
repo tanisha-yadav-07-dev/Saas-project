@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main, production-integrations]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ROOT_DOMAIN: localhost:3000
+      SESSION_SECRET: ci-only-session-secret-change-before-deploy-123456789
+      DATABASE_URL: postgresql://app_user:ci-only@127.0.0.1:5432/saas
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run build

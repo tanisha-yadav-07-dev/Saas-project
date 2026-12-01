@@ -4,6 +4,7 @@ import { query, withTenant } from '@/lib/db';
 import { env } from '@/lib/env';
 import { stripe } from '@/lib/stripe';
 import { bookingPayload, fireWebhook } from '@/lib/webhooks';
+import { notifyBookingConfirmed } from '@/lib/notifications';
 
 const asId = (v: string | { id: string } | null) => (typeof v === 'string' ? v : (v?.id ?? null));
 
@@ -22,7 +23,10 @@ async function handle(event: Stripe.Event) {
           )
         ).rows[0],
       );
-      if (booking) after(() => fireWebhook(org_id, 'booking.created', bookingPayload(booking))); // only on first transition
+      if (booking) after(async () => {
+        await fireWebhook(org_id, 'booking.created', bookingPayload(booking));
+        await notifyBookingConfirmed(org_id, booking);
+      }); // only on first transition
       return;
     }
     case 'checkout.session.expired': {

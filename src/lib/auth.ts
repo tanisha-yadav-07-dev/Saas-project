@@ -30,7 +30,7 @@ export async function verifyPassword(password: string, stored?: string): Promise
   return timingSafeEqual(actual, expected) && stored !== undefined;
 }
 
-export async function createSession(userId: string) {
+export async function createSession(userId: string, domain?: string) {
   const token = await new SignJWT({})
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(userId)
@@ -43,11 +43,17 @@ export async function createSession(userId: string) {
     sameSite: 'lax',
     path: '/',
     maxAge: MAX_AGE,
+    ...(domain ? { domain } : {}),
   });
 }
 
 export async function destroySession() {
-  (await cookies()).delete(COOKIE);
+  const jar = await cookies();
+  jar.delete(COOKIE);
+  if (process.env.NODE_ENV === 'production') {
+    const root = env('ROOT_DOMAIN').split(':')[0];
+    jar.set(COOKIE, '', { httpOnly: true, secure: true, sameSite: 'lax', path: '/', domain: `.${root}`, maxAge: 0 });
+  }
 }
 
 export async function readSession(): Promise<string | null> {
