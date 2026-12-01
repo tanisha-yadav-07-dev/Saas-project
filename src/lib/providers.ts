@@ -1,3 +1,4 @@
+import 'server-only';
 import { env } from './env';
 
 type ProviderResult = { id: string };
