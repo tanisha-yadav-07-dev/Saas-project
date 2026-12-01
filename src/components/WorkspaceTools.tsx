@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 
-type Booking = { id: string; client_name: string; client_email: string; client_phone: string | null; starts_at: string; status: string };
+type Booking = { id: string; client_name: string; client_email: string; client_phone: string | null; starts_at: string; duration_minutes?: number; status: string };
 
 async function request(url: string, method = 'GET', body?: unknown) {
   const response = await fetch(url, { method, headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
@@ -27,8 +27,11 @@ export default function WorkspaceTools({ bookings }: { bookings: Booking[] }) {
   const [day, setDay] = useState(new Date().toISOString().slice(0, 10));
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
+  const [newPhone, setNewPhone] = useState('');
+  const [smsConsent, setSmsConsent] = useState(false);
   const [newWhen, setNewWhen] = useState('');
   const [duration, setDuration] = useState(30);
+  const [editingId, setEditingId] = useState('');
 
   async function search(e: FormEvent) {
     e.preventDefault(); setBusy(true); setFeedback('');
@@ -53,10 +56,24 @@ export default function WorkspaceTools({ bookings }: { bookings: Booking[] }) {
   async function createEvent(e: FormEvent) {
     e.preventDefault(); setBusy(true); setFeedback('');
     try {
-      await request('/api/calendar', 'POST', { clientName: newName, clientEmail: newEmail, startsAt: new Date(newWhen).toISOString(), durationMinutes: duration });
-      setNewName(''); setNewEmail(''); setNewWhen(''); setFeedback('Appointment added to the internal calendar.');
+      const payload = { clientName: newName, clientEmail: newEmail, clientPhone: newPhone || undefined, smsConsent, startsAt: new Date(newWhen).toISOString(), durationMinutes: duration };
+      if (editingId) {
+        await request('/api/calendar/' + editingId, 'PATCH', { startsAt: payload.startsAt, durationMinutes: duration });
+        setEditingId(''); setFeedback('Appointment rescheduled.');
+      } else {
+        await request('/api/calendar', 'POST', payload); setFeedback('Appointment added to the internal calendar.');
+      }
+      setNewName(''); setNewEmail(''); setNewPhone(''); setNewWhen(''); setSmsConsent(false);
       await loadCalendar();
     } catch (err) { setFeedback((err as Error).message); }
+    finally { setBusy(false); }
+  }
+
+  async function cancelEvent(id: string) {
+    if (!confirm('Cancel this appointment?')) return;
+    setBusy(true); setFeedback('');
+    try { await request('/api/calendar/' + id, 'DELETE'); setFeedback('Appointment canceled.'); await loadCalendar(); }
+    catch (err) { setFeedback((err as Error).message); }
     finally { setBusy(false); }
   }
 
@@ -98,14 +115,23 @@ export default function WorkspaceTools({ bookings }: { bookings: Booking[] }) {
       <h2>Internal calendar</h2>
       <label>Day <input type="date" value={day} onChange={e => setDay(e.target.value)} /></label>{' '}
       <button type="button" onClick={() => void loadCalendar()} disabled={busy}>Load day</button>
-      <ul>{events.map(event => <li key={event.id}>{new Date(event.starts_at).toLocaleTimeString()} · {event.client_name} · {event.status}</li>)}</ul>
-      <h3>Add appointment</h3>
+      <ul>{events.map(event => <li key={event.id}>
+        {new Date(event.starts_at).toLocaleTimeString()} · {event.client_name} · {event.status}{' '}
+        <button type="button" onClick={() => { setEditingId(event.id); setNewName(event.client_name); setNewEmail(event.client_email); setNewWhen(new Date(event.starts_at).toISOString().slice(0, 16)); setDuration(event.duration_minutes ?? 30); }}>Reschedule</button>{' '}
+        <button type="button" onClick={() => void cancelEvent(event.id)} disabled={busy}>Cancel</button>
+      </li>)}</ul>
+      <h3>{editingId ? 'Reschedule appointment' : 'Add appointment'}</h3>
       <form onSubmit={createEvent} style={{ display: 'grid', gap: '.5rem', maxWidth: 420 }}>
         <input value={newName} onChange={e => setNewName(e.target.value)} placeholder="Client name" maxLength={100} required />
         <input type="email" value={newEmail} onChange={e => setNewEmail(e.target.value)} placeholder="Client email" required />
+        {!editingId && <>
+          <input type="tel" value={newPhone} onChange={e => setNewPhone(e.target.value)} placeholder="Phone (+countrycode...)" pattern="\\+[1-9][0-9]{7,14}" />
+          <label><input type="checkbox" checked={smsConsent} onChange={e => setSmsConsent(e.target.checked)} /> Client explicitly agreed to booking-related SMS</label>
+        </>}
         <input type="datetime-local" value={newWhen} onChange={e => setNewWhen(e.target.value)} required />
         <label>Duration <select value={duration} onChange={e => setDuration(Number(e.target.value))}><option value={15}>15 minutes</option><option value={30}>30 minutes</option><option value={45}>45 minutes</option><option value={60}>60 minutes</option><option value={90}>90 minutes</option></select></label>
-        <button disabled={busy}>Add to calendar</button>
+        <button disabled={busy}>{editingId ? 'Save reschedule' : 'Add to calendar'}</button>
+        {editingId && <button type="button" onClick={() => setEditingId('')}>Stop editing</button>}
       </form>
     </section>
 
