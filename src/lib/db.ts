@@ -1,3 +1,4 @@
+import 'server-only';
 import { createHmac } from 'node:crypto';
 import { Pool, type PoolClient } from 'pg';
 import { env } from './env';
