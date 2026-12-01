@@ -3,31 +3,37 @@ import { env } from './env';
 type ProviderResult = { id: string };
 
 async function providerJson(url: string, init: RequestInit): Promise<Record<string, unknown>> {
-  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(12000) });
+  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(60000) });
   const data = await response.json().catch(() => ({})) as Record<string, unknown>;
   if (!response.ok) {
-    const message = typeof data.message === 'string' ? data.message : typeof data.error === 'string' ? data.error : 'Provider request failed';
+    const error = data.error as { message?: string } | string | undefined;
+    const message = typeof error === 'string' ? error : error?.message ?? (typeof data.message === 'string' ? data.message : 'Provider request failed');
     throw new Error(`Provider error (${response.status}): ${message.slice(0, 240)}`);
   }
   return data;
 }
 
-/** xAI's OpenAI-compatible Chat Completions endpoint. API keys are server-only. */
+/** xAI Responses API. store:false prevents server-side retention of business prompts. */
 export async function xaiChat(messages: Array<{ role: 'system' | 'user'; content: string }>) {
-  const data = await providerJson('https://api.x.ai/v1/chat/completions', {
+  const data = await providerJson('https://api.x.ai/v1/responses', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env('XAI_API_KEY')}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: process.env.XAI_MODEL || 'grok-3-mini',
-      messages,
-      temperature: 0.2,
-      max_tokens: 700,
+      model: process.env.XAI_MODEL || 'grok-4.7',
+      input: messages,
+      max_output_tokens: 900,
+      store: false,
     }),
   });
-  const choices = data.choices as Array<{ message?: { content?: unknown } }> | undefined;
-  const content = choices?.[0]?.message?.content;
-  if (typeof content !== 'string' || !content.trim()) throw new Error('xAI returned an empty response');
-  return content.trim();
+  const output = data.output as Array<{ type?: string; content?: Array<{ type?: string; text?: string }> }> | undefined;
+  const answer = output?.filter(item => item.type === 'message')
+    .flatMap(item => item.content ?? [])
+    .filter(part => part.type === 'output_text')
+    .map(part => part.text ?? '')
+    .join('\n')
+    .trim();
+  if (!answer) throw new Error('xAI returned an empty response');
+  return answer;
 }
 
 export async function sendEmail(input: { to: string; subject: string; text: string }): Promise<ProviderResult> {
