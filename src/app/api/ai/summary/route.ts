@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { withTenant } from '@/lib/db';
+export const maxDuration = 60;
 import { HttpError, requireRole } from '@/lib/guard';
 import { xaiChat } from '@/lib/providers';
 
@@ -23,7 +24,7 @@ export const POST = requireRole(['OWNER', 'ADMIN', 'MEMBER'], async (req, { ctx 
       amountCents: booking.amount_cents,
     }) },
   ]);
-  await withTenant(ctx, c => c.query(
+  await withTenant({ orgId: ctx.orgId, userId: null, role: 'SYSTEM' }, c => c.query(
     "INSERT INTO usage_events (id, organization_id, kind) VALUES (gen_random_uuid(), $1, 'ai_summary')", [ctx.orgId],
   ));
   return Response.json({ summary });
