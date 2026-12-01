@@ -32,7 +32,7 @@ export function LoginForm() {
   return <form onSubmit={submit}>
     <p><input name="email" type="email" placeholder="Email" required autoComplete="username" /></p>
     <p><input name="password" type="password" placeholder="Password" required autoComplete="current-password" /></p>
-    <button disabled={busy}>Sign in</button>{error && <p role="alert">{error}</p>}
+    <button disabled={busy}>Sign in</button><p><a href="/api/auth/google">Continue with Google</a></p>{error && <p role="alert">{error}</p>}
   </form>;
 }
 
