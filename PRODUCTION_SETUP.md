@@ -30,7 +30,7 @@ Copy `.env.example` to `.env.local` for local development, or add the same varia
 
 Do not commit `.env.local`, API keys, database passwords, or webhook secrets. Never use a Supabase service-role key as the application's database credential. The application connects directly to PostgreSQL through `pg`; therefore `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` are not used or required.
 
-For Supabase, create/use a dedicated `app_user` role that does not own protected tables and does not have `BYPASSRLS` or superuser privileges. Use the Supabase pooler connection string for that role in `DATABASE_URL`; include `sslmode=require`. Keep the database owner credentials separate for migrations.
+For Supabase, create/use a dedicated `app_user` role that does not own protected tables and does not have `BYPASSRLS` or superuser privileges. In the Supabase SQL Editor, run the following as the database owner (choose a strong password and keep it private):\n\n```sql\nCREATE ROLE app_user LOGIN PASSWORD 'REPLACE_WITH_A_STRONG_PASSWORD' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;\nGRANT CONNECT ON DATABASE postgres TO app_user;\nGRANT USAGE ON SCHEMA public TO app_user;\nALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_user;\n```\n\nThen run the base schema and migration as the owner. Use the Supabase pooler connection string for `app_user` in `DATABASE_URL`; include `sslmode=require`. In the pooler URI, Supabase may require the username format `app_user.PROJECT_REF`. Keep the database owner credentials separate for migrations.
 
 Generate a session secret with:
 
