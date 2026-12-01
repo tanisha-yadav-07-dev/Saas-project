@@ -2,6 +2,14 @@
 -- and add durable request throttling. Run as the schema owner, never as app_user.
 BEGIN;
 
+DO $
+DECLARE r record;
+BEGIN
+  SELECT rolsuper, rolbypassrls INTO r FROM pg_roles WHERE rolname = 'app_user';
+  IF NOT FOUND THEN RAISE EXCEPTION 'Create app_user before applying this migration'; END IF;
+  IF r.rolsuper OR r.rolbypassrls THEN RAISE EXCEPTION 'app_user must not be SUPERUSER or BYPASSRLS'; END IF;
+END $;
+
 -- No browser-facing Supabase role may query application tables directly.
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC, anon, authenticated;
