@@ -14,9 +14,9 @@ export async function transaction<T>(fn: (c: PoolClient) => Promise<T>, ctx?: Ct
     await c.query('BEGIN');
     if (ctx) {
       await c.query(
-        \`SELECT set_config('app.current_org_id', $1, true),
+        `SELECT set_config('app.current_org_id', $1, true),
                 set_config('app.current_user_id', $2, true),
-                set_config('app.current_role', $3, true)\`,
+                set_config('app.current_role', $3, true)`,
         [ctx.orgId, ctx.userId ?? '', ctx.role],
       );
     }
