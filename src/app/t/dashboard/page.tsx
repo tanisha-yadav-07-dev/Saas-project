@@ -16,7 +16,7 @@ export default async function Dashboard() {
     [org.id, userId],
   )).rows[0] as { role: Role; email: string } | undefined;
   // Protect the server-rendered dashboard too; API guards alone are not sufficient.
-  if (!member || !isDeploymentOwner(member.email)) redirect('/login?error=owner_account_only');
+  if (!member || member.role !== 'OWNER' || !isDeploymentOwner(member.email)) redirect('/login?error=owner_account_only');
   const role = member.role;
 
   const bookings = await withTenant({ orgId: org.id, userId, role }, async c =>
