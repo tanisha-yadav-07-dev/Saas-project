@@ -46,7 +46,15 @@ openssl rand -base64 48
 openssl rand -hex 32
 ```
 
-After applying the security migration, insert the second value into the private database table using the Supabase SQL Editor as the database owner, and set the exact same value as `RLS_CONTEXT_SECRET` in the hosting provider. Do not give `app_user` access to `app_private` or its secret table. The migration intentionally fails closed until this matching secret is configured.
+After applying the security migration, insert the second value into the private database table using the Supabase SQL Editor as the database owner, then set that exact same value as `RLS_CONTEXT_SECRET` in the hosting provider:
+
+```sql
+INSERT INTO app_private.rls_context_secret (singleton, secret)
+VALUES (true, 'PASTE_THE_64_CHARACTER_HEX_VALUE_HERE')
+ON CONFLICT (singleton) DO UPDATE SET secret = EXCLUDED.secret;
+```
+
+Do not give `app_user` access to `app_private` or its secret table. The application signs every transaction's tenant/user/role context with this key; RLS rejects altered or unsigned context. The app intentionally fails closed until the matching key is configured.
 
 Generate a session secret with:
 
