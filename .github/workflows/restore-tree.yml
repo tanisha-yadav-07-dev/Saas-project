@@ -5,6 +5,7 @@ on:
     paths:
       - 'Saas-project.zip'
       - '.github/workflows/restore-tree.yml'
+      - '.restore-trigger'
 permissions:
   contents: write
 jobs:
