@@ -1,8 +1,9 @@
 import { z } from 'zod';
-export const maxDuration = 60;
 import { withTenant } from '@/lib/db';
 import { HttpError, requireRole } from '@/lib/guard';
 import { xaiChat } from '@/lib/providers';
+
+export const maxDuration = 60;
 
 const Body = z.object({
   message: z.string().trim().min(1).max(3000),
