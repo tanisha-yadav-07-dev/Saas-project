@@ -23,7 +23,10 @@ async function handle(event: Stripe.Event) {
           )
         ).rows[0],
       );
-      if (booking) after(async () => {\n        await fireWebhook(org_id, 'booking.created', bookingPayload(booking));\n        await notifyBookingConfirmed(org_id, booking);\n      }); // only on first transition
+      if (booking) after(async () => {
+        await fireWebhook(org_id, 'booking.created', bookingPayload(booking));
+        await notifyBookingConfirmed(org_id, booking);
+      }); // only on first transition
       return;
     }
     case 'checkout.session.expired': {
