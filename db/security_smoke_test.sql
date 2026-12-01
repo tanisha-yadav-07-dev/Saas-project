@@ -31,7 +31,7 @@ BEGIN
 END $$;
 
 INSERT INTO app_private.rls_context_secret (singleton, secret)
-VALUES (true, 'ci-only-rls-context-secret-32-bytes-minimum')
+VALUES (true, '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef')
 ON CONFLICT (singleton) DO UPDATE SET secret = EXCLUDED.secret;
 
 INSERT INTO organizations (id, slug, name) VALUES
@@ -54,7 +54,7 @@ SELECT set_config(
   'app.current_signature',
   encode(public.hmac(
     convert_to(txid_current()::text || '|10000000-0000-4000-8000-000000000001||OWNER', 'UTF8'),
-    convert_to('ci-only-rls-context-secret-32-bytes-minimum', 'UTF8'),
+    convert_to('0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef', 'UTF8'),
     'sha256'
   ), 'hex'),
   true
