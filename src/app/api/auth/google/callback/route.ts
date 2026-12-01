@@ -6,6 +6,8 @@ import { env } from '@/lib/env';
 import { query } from '@/lib/db';
 import { getOrg, orgUrl } from '@/lib/tenant';
 import { googleCookieDomain } from '@/lib/google-oauth';
+import { isDeploymentOwner } from '@/lib/owner';
+import { enforceRateLimit } from '@/lib/rate-limit';
 
 type State = { nonce: string; slug: string; issuedAt: number };
 
@@ -24,6 +26,7 @@ function validState(cookie: string | undefined, state: string | null): State | n
 }
 
 export async function GET(req: Request) {
+  await enforceRateLimit(req, 'google-oauth-callback', 10, 60);
   const url = new URL(req.url);
   const jar = await cookies();
   const stateCookie = jar.get('google_oauth_state')?.value;
@@ -49,6 +52,7 @@ export async function GET(req: Request) {
         grant_type: 'authorization_code',
       }),
       signal: AbortSignal.timeout(12000),
+      cache: 'no-store',
     });
     if (!tokenResponse.ok) return NextResponse.redirect(loginUrl);
     const token = await tokenResponse.json() as { access_token?: string };
@@ -57,22 +61,25 @@ export async function GET(req: Request) {
     const profileResponse = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
       headers: { Authorization: 'Bearer ' + token.access_token },
       signal: AbortSignal.timeout(12000),
+      cache: 'no-store',
     });
     if (!profileResponse.ok) return NextResponse.redirect(loginUrl);
     const profile = await profileResponse.json() as { email?: string; email_verified?: boolean };
-    if (!profile.email || profile.email_verified !== true) return NextResponse.redirect(loginUrl);
+    if (!profile.email || profile.email_verified !== true || !isDeploymentOwner(profile.email)) {
+      return NextResponse.redirect(orgUrl(state.slug, '/login?error=owner_account_only'));
+    }
 
     const org = await getOrg(state.slug);
     if (!org) return NextResponse.redirect(loginUrl);
     const user = (await query('SELECT id FROM users WHERE email = $1', [profile.email.toLowerCase()])).rows[0];
-    if (!user) return NextResponse.redirect(orgUrl(state.slug, '/login?error=google_account_not_linked'));
+    if (!user) return NextResponse.redirect(orgUrl(state.slug, '/login?error=owner_account_not_provisioned'));
     const membership = (await query('SELECT 1 FROM memberships WHERE org_id = $1 AND user_id = $2', [org.id, user.id])).rows[0];
-    if (!membership) return NextResponse.redirect(orgUrl(state.slug, '/login?error=google_account_not_linked'));
+    if (!membership) return NextResponse.redirect(orgUrl(state.slug, '/login?error=owner_membership_required'));
 
     await createSession(user.id, googleCookieDomain());
     return NextResponse.redirect(orgUrl(state.slug, '/dashboard'));
   } catch (error) {
-    console.error('Google OAuth callback failed', error);
+    console.error('Google OAuth callback failed:', error instanceof Error ? error.name : 'UnknownError');
     return NextResponse.redirect(loginUrl);
   }
 }
