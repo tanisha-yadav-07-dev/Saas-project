@@ -1,14 +1,10 @@
 import { ZodError } from 'zod';
+import { HttpError } from './errors';
+export { HttpError } from './errors';
 import { readSession } from './auth';
 import { query, type Ctx, type Role } from './db';
 import { getOrg, orgSlugFromHost, type Org } from './tenant';
 import { enforceRateLimit } from './rate-limit';
-
-export class HttpError extends Error {
-  constructor(public status: number, message: string) {
-    super(message);
-  }
-}
 
 export type Auth = { org: Org; ctx: Ctx };
 type RouteContext<P> = { params: Promise<P> };
