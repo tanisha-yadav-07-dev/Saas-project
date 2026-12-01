@@ -1,17 +1,25 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 
 type Booking = { id: string; client_name: string; client_email: string; client_phone: string | null; starts_at: string; duration_minutes?: number; status: string };
+type Message = { id: string; channel: 'email' | 'sms'; direction: 'outbound' | 'inbound'; recipient: string; subject: string | null; body: string; status: string; created_at: string };
 
 async function request(url: string, method = 'GET', body?: unknown) {
-  const response = await fetch(url, { method, headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
+  const response = await fetch(url, { method, headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || 'Request failed');
   return data;
 }
 
+function localDateTime(value: string) {
+  const date = new Date(value);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) + 'T' + pad(date.getHours()) + ':' + pad(date.getMinutes());
+}
+
 export default function WorkspaceTools({ bookings }: { bookings: Booking[] }) {
+  const [knownBookings, setKnownBookings] = useState(bookings);
   const [q, setQ] = useState('');
   const [matches, setMatches] = useState<Booking[]>([]);
   const [selected, setSelected] = useState(bookings[0]?.id ?? '');
@@ -32,12 +40,35 @@ export default function WorkspaceTools({ bookings }: { bookings: Booking[] }) {
   const [newWhen, setNewWhen] = useState('');
   const [duration, setDuration] = useState(30);
   const [editingId, setEditingId] = useState('');
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [historyError, setHistoryError] = useState('');
+
+  useEffect(() => {
+    if (!selected) { setMessages([]); setHistoryError(''); return; }
+    let cancelled = false;
+    setHistoryError('');
+    request('/api/messages?bookingId=' + encodeURIComponent(selected))
+      .then(data => { if (!cancelled) setMessages(data.messages ?? []); })
+      .catch(err => { if (!cancelled) setHistoryError((err as Error).message); });
+    return () => { cancelled = true; };
+  }, [selected]);
+
+  async function refreshMessages(bookingId: string) {
+    const data = await request('/api/messages?bookingId=' + encodeURIComponent(bookingId));
+    setMessages(data.messages ?? []);
+  }
 
   async function search(e: FormEvent) {
     e.preventDefault(); setBusy(true); setFeedback('');
     try {
       const data = await request('/api/search?q=' + encodeURIComponent(q) + '&limit=50');
-      setMatches(data.bookings); setFeedback(data.total + ' matching bookings');
+      setMatches(data.bookings);
+      setKnownBookings(current => {
+        const merged = new Map(current.map(item => [item.id, item]));
+        for (const item of data.bookings as Booking[]) merged.set(item.id, item);
+        return [...merged.values()];
+      });
+      setFeedback(data.total + ' matching bookings');
     } catch (err) { setFeedback((err as Error).message); }
     finally { setBusy(false); }
   }
@@ -82,7 +113,9 @@ export default function WorkspaceTools({ bookings }: { bookings: Booking[] }) {
     setBusy(true); setFeedback('');
     try {
       await request('/api/messages', 'POST', { bookingId: selected, channel, subject: channel === 'email' ? subject : undefined, body: message });
-      setMessage(''); setFeedback(channel === 'email' ? 'Email accepted by Resend.' : 'SMS accepted by Twilio.');
+      setMessage('');
+      await refreshMessages(selected);
+      setFeedback(channel === 'email' ? 'Email accepted by Resend.' : 'SMS accepted by Twilio.');
     } catch (err) { setFeedback((err as Error).message); }
     finally { setBusy(false); }
   }
@@ -117,7 +150,7 @@ export default function WorkspaceTools({ bookings }: { bookings: Booking[] }) {
       <button type="button" onClick={() => void loadCalendar()} disabled={busy}>Load day</button>
       <ul>{events.map(event => <li key={event.id}>
         {new Date(event.starts_at).toLocaleTimeString()} · {event.client_name} · {event.status}{' '}
-        <button type="button" onClick={() => { setEditingId(event.id); setNewName(event.client_name); setNewEmail(event.client_email); setNewWhen(new Date(event.starts_at).toISOString().slice(0, 16)); setDuration(event.duration_minutes ?? 30); }}>Reschedule</button>{' '}
+        <button type="button" onClick={() => { setEditingId(event.id); setNewName(event.client_name); setNewEmail(event.client_email); setNewWhen(localDateTime(event.starts_at)); setDuration(event.duration_minutes ?? 30); }}>Reschedule</button>{' '}
         <button type="button" onClick={() => void cancelEvent(event.id)} disabled={busy}>Cancel</button>
       </li>)}</ul>
       <h3>{editingId ? 'Reschedule appointment' : 'Add appointment'}</h3>
@@ -131,13 +164,13 @@ export default function WorkspaceTools({ bookings }: { bookings: Booking[] }) {
         <input type="datetime-local" value={newWhen} onChange={e => setNewWhen(e.target.value)} required />
         <label>Duration <select value={duration} onChange={e => setDuration(Number(e.target.value))}><option value={15}>15 minutes</option><option value={30}>30 minutes</option><option value={45}>45 minutes</option><option value={60}>60 minutes</option><option value={90}>90 minutes</option></select></label>
         <button disabled={busy}>{editingId ? 'Save reschedule' : 'Add to calendar'}</button>
-        {editingId && <button type="button" onClick={() => setEditingId('')}>Stop editing</button>}
+        {editingId && <button type="button" onClick={() => { setEditingId(''); setNewName(''); setNewEmail(''); setNewWhen(''); }}>Stop editing</button>}
       </form>
     </section>
 
     <section>
       <h2>Client messaging</h2>
-      <label>Booking <select value={selected} onChange={e => setSelected(e.target.value)}><option value="">Select booking</option>{bookings.map(b => <option key={b.id} value={b.id}>{b.client_name} · {new Date(b.starts_at).toLocaleDateString()}</option>)}</select></label>
+      <label>Booking <select value={selected} onChange={e => setSelected(e.target.value)}><option value="">Select booking</option>{knownBookings.map(b => <option key={b.id} value={b.id}>{b.client_name} · {new Date(b.starts_at).toLocaleDateString()}</option>)}</select></label>
       <form onSubmit={send} style={{ display: 'grid', gap: '.5rem', maxWidth: 520, marginTop: '.5rem' }}>
         <label>Channel <select value={channel} onChange={e => setChannel(e.target.value as 'email' | 'sms')}><option value="email">Email (Resend)</option><option value="sms">SMS (Twilio — requires client consent)</option></select></label>
         {channel === 'email' && <input value={subject} onChange={e => setSubject(e.target.value)} maxLength={160} placeholder="Email subject" required />}
@@ -145,6 +178,15 @@ export default function WorkspaceTools({ bookings }: { bookings: Booking[] }) {
         <button disabled={busy || !selected}>Send message</button>
       </form>
       {channel === 'sms' && <small>SMS requires a saved phone number and explicit consent recorded at booking.</small>}
+      <h3>Message history</h3>
+      {historyError && <p role="alert">{historyError}</p>}
+      {!historyError && selected && messages.length === 0 && <p>No messages have been recorded for this booking.</p>}
+      <ol>{messages.map(item => <li key={item.id}>
+        <strong>{item.direction === 'outbound' ? 'Sent' : 'Received'} {item.channel.toUpperCase()} · {item.status}</strong>
+        {item.subject && <div>{item.subject}</div>}
+        <div style={{ whiteSpace: 'pre-wrap' }}>{item.body}</div>
+        <small>{item.recipient} · {new Date(item.created_at).toLocaleString()}</small>
+      </li>)}</ol>
     </section>
 
     <section>
