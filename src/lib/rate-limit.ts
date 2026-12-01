@@ -12,11 +12,11 @@ export async function enforceRateLimit(req: Request, scope: string, limit: numbe
   const material = [scope, identity ?? clientAddress(req)].join(':');
   const key = createHash('sha256').update(material).digest('hex');
   const result = await query(
-    \`INSERT INTO security_rate_limits (bucket_key, window_start, request_count)
+    `INSERT INTO security_rate_limits (bucket_key, window_start, request_count)
      VALUES ($1, to_timestamp(floor(extract(epoch FROM now()) / $2) * $2), 1)
      ON CONFLICT (bucket_key, window_start)
      DO UPDATE SET request_count = security_rate_limits.request_count + 1
-     RETURNING request_count\`,
+     RETURNING request_count`,
     [key, windowSeconds],
   );
   if (Number(result.rows[0]?.request_count ?? 0) > limit) {
