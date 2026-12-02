@@ -1,39 +1,12 @@
 'use client';
-
 import { useState } from 'react';
 import type { Professional } from './professionals';
-
-export default function ProfileActions({ profile }: { profile: Professional }) {
-  const [mode, setMode] = useState<'message' | 'book' | null>(null);
-  const [sent, setSent] = useState(false);
-
-  function close() { setMode(null); setSent(false); }
-
-  return <>
-    <div className="profile-actions">
-      <button type="button" className="button button-secondary" onClick={() => setMode('message')}>Message</button>
-      <button type="button" className="button button-primary" onClick={() => setMode('book')}>Book</button>
-    </div>
-    {mode && <div className="modal-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
-      <section className="action-modal" role="dialog" aria-modal="true" aria-labelledby="action-title">
-        <button type="button" className="modal-close" aria-label="Close" onClick={close}>×</button>
-        {!sent ? <>
-          <p className="eyebrow">DEMO INTERACTION</p>
-          <h2 id="action-title">{mode === 'message' ? `Message ${profile.name}` : `Book a session with ${profile.name}`}</h2>
-          <p className="muted">{mode === 'message' ? 'This sample conversation is not sent to a real person.' : `Demo session · ₹${profile.price} · 30 minutes`}</p>
-          {mode === 'message' ? <label className="field-label">Your message<textarea rows={4} placeholder="Write a short message…" /></label> : <div className="form-grid">
-            <label className="field-label">Choose a date<input type="date" /></label>
-            <label className="field-label">Available time<select defaultValue=""><option value="" disabled>Select a time</option><option>10:00 AM</option><option>12:30 PM</option><option>3:00 PM</option><option>5:30 PM</option></select></label>
-          </div>}
-          <button type="button" className="button button-primary button-wide" onClick={() => setSent(true)}>{mode === 'message' ? 'Send demo message' : 'Confirm demo booking'}</button>
-          <p className="fine-print">Demo only. No message is delivered and no appointment, payment or calendar event is created.</p>
-        </> : <>
-          <p className="success-mark">✓</p>
-          <h2 id="action-title">{mode === 'message' ? 'Demo message ready' : 'Demo booking confirmed'}</h2>
-          <p className="muted">{mode === 'message' ? 'Your sample message flow worked.' : 'Your sample booking flow worked.'} Nothing was sent or booked in the real world.</p>
-          <button type="button" className="button button-primary button-wide" onClick={close}>Close</button>
-        </>}
-      </section>
-    </div>}
-  </>;
+export default function ProfileActions({profile}:{profile:Professional}){
+ const [date,setDate]=useState(''),[time,setTime]=useState('10:00'),[note,setNote]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
+ async function request(){setBusy(true);setMessage('');try{const startsAt=new Date(date+'T'+time+':00').toISOString();const r=await fetch('/api/appointments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({professionalSlug:profile.slug,startsAt,note})});const d=await r.json();if(!r.ok)throw new Error(d.error||'Could not send request');setMessage('Request sent. It will appear as scheduled only after the professional confirms.');}catch(e){setMessage(e instanceof Error?e.message:'Unable to send request');}finally{setBusy(false)}}
+ const isBookable=!!profile.isUserProfile;
+ return <div className="profile-actions" style={{display:'grid',gap:10,marginTop:18}}>
+ {isBookable?<><label className="field-label">Request a date<input type="date" min={new Date().toISOString().slice(0,10)} value={date} onChange={e=>setDate(e.target.value)}/></label><label className="field-label">Preferred time<input type="time" value={time} onChange={e=>setTime(e.target.value)}/></label><label className="field-label">Note (optional)<textarea rows={2} maxLength={1000} value={note} onChange={e=>setNote(e.target.value)} placeholder="Anything the professional should know?"/></label><button type="button" className="primary-button" disabled={!date||busy} onClick={request}>{busy?'Sending…':'Request appointment'}</button></>:<p className="muted">Sample profile — fictional and not connected to a booking account.</p>}
+ {message&&<p role="status" className="muted">{message}</p>}
+ </div>;
 }
