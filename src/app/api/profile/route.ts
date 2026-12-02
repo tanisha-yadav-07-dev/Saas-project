@@ -18,11 +18,12 @@ const Body = z.object({
   avatarEmoji: z.string().trim().max(8).default('✦'),
   availability: z.array(z.object({ weekday: z.number().int().min(0).max(6), startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/) })).max(7),
 }).refine(b => new Set(b.availability.map(a=>a.weekday)).size === b.availability.length, { path:['availability'], message:'Choose each weekday once' })
- .refine(b => b.availability.every(a=>a.startTime<a.endTime), { path:['availability'], message:'End time must be after start time' });
+ .refine(b => b.availability.every(a=>a.startTime<a.endTime), { path:['availability'], message:'End time must be after start time' })
+ .refine(b => !b.profileVisible || (b.headline.trim().length >= 5 && b.bio.trim().length >= 30 && b.city.trim().length >= 2 && b.availability.length > 0), { path:['profileVisible'], message:'To publish, add a headline, a 30-character bio, your city and at least one availability window' });
 
 function slugify(name: string) {
   const base = name.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,48);
-  return base.length >= 2 ? base : 'professional';
+  return base.length >= 3 ? base : `${base || 'my'}-profile`;
 }
 
 export async function GET() {
