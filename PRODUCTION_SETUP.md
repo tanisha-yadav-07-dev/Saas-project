@@ -68,7 +68,7 @@ Back up the database first. Run `db/migrations/20261201_production_integrations.
 
 The migration intentionally fails if existing bookings overlap under the new duration rules. Resolve those conflicts before rerunning it; it does not silently alter or delete existing appointments.
 
-After that, run `db/migrations/20261202_security_hardening.sql` as the database owner. It revokes browser-role table access, forces RLS on the application tables, checks that `app_user` is not a superuser or `BYPASSRLS`, and creates the durable rate-limit table. Do not disable RLS to work around migration errors. For a fresh install, `db/schema.sql` includes the complete schema and hardening section.
+After that, run `db/migrations/20261202_security_hardening.sql` as the database owner. It revokes browser-role table access, forces RLS on the application tables, checks that `app_user` is not a superuser or `BYPASSRLS`, and creates the durable rate-limit table. Then run `db/migrations/20261203_professional_profiles.sql` as the database owner to add the profile, weekly availability and portfolio tables. Do not disable RLS to work around migration errors. For a fresh install, `db/schema.sql` includes the complete schema, hardening and professional-profile tables.
 
 For a brand-new database, run `db/schema.sql` as the schema owner instead.
 
@@ -81,6 +81,8 @@ For a brand-new database, run `db/schema.sql` as the schema owner instead.
 - **Stripe:** keep test keys and test-mode webhook endpoints until end-to-end tests pass. Configure the existing webhook route `/api/stripe/webhook` for checkout completion/expiry, subscription changes, and connected-account updates. Store each endpoint's signing secret in the matching variable.
 
 ## 4. New application features
+
+- Professional profile builder at `/t/profile`: display name, category, specialty, headline, biography, city, timezone, experience, displayed price, recurring weekly availability, portfolio upload and visibility control. Visible profiles appear in Schedule and have a shareable profile page. Portfolio uploads are stored in PostgreSQL (6 MB per file, up to 8 files); plan database storage and backups accordingly. The current `OWNER_EMAIL` private-demo restriction remains; this feature does not open registration to arbitrary Google accounts. Availability is displayed as a recurring schedule; real individual-provider booking/payment is not yet connected. Credentials are self-submitted and not verified.
 
 - Public booking page: fetches available 30-minute slots from `/api/public/availability`.
 - Internal calendar: `GET/POST /api/calendar` and `PATCH/DELETE /api/calendar/:id`.
