@@ -43,6 +43,8 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE app_user LOGIN PASSWORD 'ci-app-user-only' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS; CREATE ROLE anon; CREATE ROLE authenticated;"
       - name: Apply fresh schema and hardening
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/schema.sql
+      - name: Apply two-sided appointment migration
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/20261204_two_sided_appointments.sql
       - name: Verify RLS and tenant isolation
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/security_smoke_test.sql
       - run: npm run build
