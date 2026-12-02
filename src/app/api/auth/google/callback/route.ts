@@ -77,7 +77,7 @@ export async function GET(req: Request) {
     if (!membership) return NextResponse.redirect(orgUrl(state.slug, '/login?error=owner_membership_required'));
 
     await createSession(user.id, googleCookieDomain());
-    const hasProfile = (await query('SELECT 1 FROM professional_profiles WHERE user_id = $1', [user.id])).rowCount > 0;
+    const hasProfile = (await query('SELECT 1 FROM professional_profiles WHERE user_id = $1', [user.id])).rows.length > 0;
     return NextResponse.redirect(orgUrl(state.slug, hasProfile ? '/dashboard' : '/profile'));
   } catch (error) {
     console.error('Google OAuth callback failed:', error instanceof Error ? error.name : 'UnknownError');
