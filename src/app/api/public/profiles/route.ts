@@ -8,5 +8,5 @@ export const GET = publicRoute(async () => {
   if(!ids.length)return Response.json({profiles:[]});
   const slots=(await query(`SELECT user_id AS "userId",weekday,to_char(start_time,'HH24:MI') AS "startTime",to_char(end_time,'HH24:MI') AS "endTime" FROM professional_availability WHERE user_id=ANY($1::uuid[]) ORDER BY weekday`,[ids])).rows;
   const portfolio=(await query(`SELECT id,user_id AS "userId",file_name AS "fileName",content_type AS "contentType",byte_size AS "byteSize" FROM professional_portfolio WHERE user_id=ANY($1::uuid[]) ORDER BY created_at DESC`,[ids])).rows;
-  return Response.json({profiles:profiles.map((p:any)=>({...p,availability:slots.filter((s:any)=>s.userId===p.userId),portfolio:portfolio.filter((f:any)=>f.userId===p.userId)}))},{headers:{'Cache-Control':'public, max-age=60, stale-while-revalidate=300'}});
+  return Response.json({profiles:profiles.map((p:any)=>{const {userId,...publicProfile}=p;return {...publicProfile,availability:slots.filter((s:any)=>s.userId===userId),portfolio:portfolio.filter((f:any)=>f.userId===userId)}})},{headers:{'Cache-Control':'public, max-age=60, stale-while-revalidate=300'}});
 });
