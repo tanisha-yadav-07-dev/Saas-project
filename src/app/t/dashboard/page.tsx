@@ -30,7 +30,7 @@ export default async function Dashboard() {
     <h1>{org.name}</h1>
     <p>Signed in as deployment owner · {org.plan === 'pro' ? 'Pro plan' : 'Free plan'}</p>
     <OwnerActions plan={org.plan} payoutsEnabled={org.payouts_enabled} />
-    <h2>All bookings</h2>
+    <p><a href="/t/profile">Build or update your professional profile →</a></p><h2>All bookings</h2>
     <table>
       <thead><tr><th>When</th><th>Client</th><th>Status</th><th>Amount</th></tr></thead>
       <tbody>{bookings.map(b => <tr key={b.id}>

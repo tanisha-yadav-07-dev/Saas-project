@@ -9,7 +9,7 @@ export default async function BookingPage() {
   if (!org) notFound();
   return (
     <main>
-      <nav style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}><span>{org.name}</span><Link href="/t/schedule">Browse professionals →</Link></nav>
+      <nav style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}><span>{org.name}</span><span style={{display:"flex",gap:"1rem"}}><Link href="/t/schedule">Browse professionals →</Link><Link href="/t/profile">Create your profile</Link></span></nav>
       <h1>Book a consultation with {org.name}</h1>
       <p>${(org.price_cents / 100).toFixed(2)} per session, paid securely by card.</p>
       <BookingForm />
