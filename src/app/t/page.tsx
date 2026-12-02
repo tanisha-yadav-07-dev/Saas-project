@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import Link from 'next/link';
 import CookieBanner from '@/components/CookieBanner';
 import { BookingForm } from '@/components/forms';
 import { currentOrg } from '@/lib/tenant';
@@ -8,6 +9,7 @@ export default async function BookingPage() {
   if (!org) notFound();
   return (
     <main>
+      <nav style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}><span>{org.name}</span><Link href="/t/schedule">Browse professionals →</Link></nav>
       <h1>Book a consultation with {org.name}</h1>
       <p>${(org.price_cents / 100).toFixed(2)} per session, paid securely by card.</p>
       <BookingForm />
