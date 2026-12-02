@@ -18,7 +18,7 @@ CREATE INDEX IF NOT EXISTS appointments_provider_status ON appointments(provider
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 ALTER TABLE appointments DROP CONSTRAINT IF EXISTS appointments_no_overlapping_slots;
 ALTER TABLE appointments ADD CONSTRAINT appointments_no_overlapping_slots EXCLUDE USING gist
-(provider_user_id WITH =,tstzrange(starts_at,starts_at+(duration_minutes*interval '1 minute'),'[)') WITH &&)
+(provider_user_id WITH =,tsrange((starts_at AT TIME ZONE 'UTC'), ((starts_at AT TIME ZONE 'UTC') + (duration_minutes * interval '1 minute')), '[)') WITH &&)
 WHERE(status IN ('pending','confirmed'));
 ALTER TABLE appointments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE appointments FORCE ROW LEVEL SECURITY;
