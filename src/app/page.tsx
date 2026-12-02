@@ -1,5 +1,3 @@
-import { redirect } from 'next/navigation';
-
-export default function HomePage() {
-  redirect('/slotwise/index.html');
-}
+import Link from 'next/link';
+import AppShell from '@/components/AppShell';
+export default function HomePage(){return <AppShell active="Home"><section className="home-hero"><div><span className="eyebrow">A LITTLE MORE ROOM IN YOUR DAY</span><h1>Good things happen when time is well spent.</h1><p>Find the right professional, request a time that works, and keep every confirmed appointment in one simple place.</p><div style={{display:'flex',gap:10,flexWrap:'wrap',marginTop:26}}><Link className="primary-button" href="/booking">Find a professional</Link><Link className="secondary-button" href="/scheduled">View scheduled</Link></div></div><div className="hero-art"><div className="hero-note"><span className="eyebrow">YOUR NEXT SESSION</span><strong>Time, well spent.</strong><small>One clear step at a time.</small></div></div></section><section className="feature-grid"><article className="feature-card"><span className="eyebrow">01 · DISCOVER</span><h3>Find your person</h3><p>Browse published professional profiles and choose the right fit.</p></article><article className="feature-card"><span className="eyebrow">02 · REQUEST</span><h3>Pick a time</h3><p>Send an appointment request directly to the professional.</p></article><article className="feature-card"><span className="eyebrow">03 · CONFIRM</span><h3>Meet in the middle</h3><p>The professional confirms; the appointment appears in both people's Scheduled pages.</p></article></section></AppShell>}
