@@ -1,7 +1,7 @@
 export type ProfessionalCategory = 'Doctors' | 'Fitness Coaches' | 'Coaches' | 'Consultants';
 
 export type Professional = {
-  slug: string; name: string; category: ProfessionalCategory; specialty: string;
+  slug: string; name: string; category: ProfessionalCategory; specialty: string; isUserProfile?: boolean; headline?: string; timezone?: string; portfolio?: {id:string;fileName:string;contentType:string;byteSize:number}[];
   city: string; rating: string; reviews: number; price: number; experience: number;
   avatar: string; bio: string; credentials: string[]; tags: string[]; availability: string;
 };
