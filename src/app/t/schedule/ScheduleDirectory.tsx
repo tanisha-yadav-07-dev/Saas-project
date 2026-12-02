@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import ProfileActions from './ProfileActions';
-import { categories, professionals, type ProfessionalCategory } from './professionals';
+import { categories, professionals, type ProfessionalCategory, type Professional } from './professionals';
 
 export default function ScheduleDirectory() {
   const [category, setCategory] = useState<ProfessionalCategory | 'All'>('All');
