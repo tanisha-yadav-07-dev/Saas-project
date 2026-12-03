@@ -31,6 +31,17 @@ async function changed(q: PromiseLike<{ data: unknown[] | null; error: { code?: 
 // ───────────── auth ─────────────
 const email = z.string().trim().toLowerCase().email().max(254)
 
+export async function googleSignIn(fd: FormData) {
+  const next = safeNext(fd.get('next'), '/booking')
+  const sb = await createClient()
+  const { data, error } = await sb.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: `${SITE()}/auth/callback?next=${encodeURIComponent(next)}` },
+  })
+  if (error || !data.url) return back(`/login?next=${encodeURIComponent(next)}`, 'err', 'Google sign-in is unavailable right now. Please use email and password.')
+  redirect(data.url)
+}
+
 export async function signIn(fd: FormData) {
   const next = safeNext(fd.get('next'), '/booking')
   const here = `/login?next=${encodeURIComponent(next)}`
