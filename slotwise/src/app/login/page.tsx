@@ -5,7 +5,7 @@ import { signIn, signUp } from '../actions'
 
 export const metadata = { title: 'Sign in · slotwise.' }
 
-export default async function Login({ searchParams }: { searchParams: Promise<{ next?: string; mode?: string }> }) {
+export default async function Login({ searchParams }: { searchParams: Promise<{ next?: string; mode?: string; oauth_error?: string }> }) {
   const sp = await searchParams
   const next = safeNext(sp.next, '/booking')
   const signup = sp.mode === 'signup'
@@ -29,6 +29,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
           <p className="mute" style={{ margin: '6px 0 0' }}>{signup ? 'It takes less than a minute.' : 'Sign in to continue.'}</p>
           <div className="seg"><Link href={q('signin')} className={signup ? '' : 'on'}>Log in</Link><Link href={q('signup')} className={signup ? 'on' : ''}>Create account</Link></div>
           <Flash />
+          {sp.oauth_error === 'google' && <p className="flash err" role="alert">Google sign-in could not be completed. Please try again or use email and password.</p>}
           <form action={googleSignIn} className="stack">
             <input type="hidden" name="next" value={next} />
             <button type="submit" className="btn" style={{ width: '100%', marginBottom: 4 }}>
