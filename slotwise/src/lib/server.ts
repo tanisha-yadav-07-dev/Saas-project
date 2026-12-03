@@ -7,7 +7,7 @@ import Stripe from 'stripe'
 /** Per-request client acting as the signed-in user: every query goes through RLS. */
 export async function createClient() {
   const store = await cookies()
-  return createServerClient(process.env.SUPABASE_URL!, process.env.SUPABASE_PUBLISHABLE_KEY!, {
+  return createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
     cookies: {
       getAll: () => store.getAll(),
       setAll(list) {
@@ -20,9 +20,9 @@ export async function createClient() {
   })
 }
 
-/** Service role: bypasses RLS. Only the Stripe webhook and two narrow lookups in actions.ts use it. */
+/** Server-only secret client: bypasses RLS. Never expose this key to browser code. */
 export function createAdmin() {
-  return createSupabase(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+  return createSupabase(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, {
     auth: { persistSession: false, autoRefreshToken: false },
   })
 }
