@@ -1,0 +1,58 @@
+name: Replace repository from uploaded Slotwise ZIP
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  replace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Validate and extract the uploaded archive
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path, PurePosixPath
+          import shutil, stat, tempfile, zipfile
+
+          archive = Path("slotwise.zip")
+          if not archive.is_file():
+              raise SystemExit("Expected slotwise.zip at repository root")
+          temp = Path(tempfile.mkdtemp(prefix="slotwise-archive-"))
+          with zipfile.ZipFile(archive) as z:
+              files = [i for i in z.infolist() if not i.is_dir()]
+              if len(files) != 35:
+                  raise SystemExit(f"Archive file count mismatch: {len(files)}")
+              for item in z.infolist():
+                  name = PurePosixPath(item.filename)
+                  mode = item.external_attr >> 16
+                  if name.is_absolute() or ".." in name.parts or not name.parts or name.parts[0] != "slotwise":
+                      raise SystemExit(f"Unsafe or unexpected archive path: {item.filename}")
+                  if stat.S_ISLNK(mode):
+                      raise SystemExit(f"Symlink entry not allowed: {item.filename}")
+              z.extractall(temp)
+          source = temp / "slotwise"
+          if not source.is_dir():
+              raise SystemExit("Archive does not contain the expected slotwise/ folder")
+          for entry in Path(".").iterdir():
+              if entry.name == ".git":
+                  continue
+              if entry.is_dir():
+                  shutil.rmtree(entry)
+              else:
+                  entry.unlink()
+          shutil.copytree(source, Path("slotwise"))
+          shutil.rmtree(temp)
+          PY
+      - name: Commit exact extracted archive tree
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Replace repository with uploaded Slotwise archive"
+          git push origin HEAD:main
