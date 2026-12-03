@@ -13,11 +13,16 @@ export default async function Scheduled() {
   const { data: { user } } = await sb.auth.getUser()
   if (!user) redirect('/scheduled-access?next=%2Fscheduled')
 
-  const [{ data: sessions }, { data: saved }, { data: messages }] = await Promise.all([
+  const [{ data: sessionRows }, { data: savedRows }, { data: messageRows }] = await Promise.all([
     sb.from('schedule_requests').select('id,profile_id,starts_at,note,status').eq('user_id', user.id).order('starts_at'),
     sb.from('saved_profiles').select('profile_id').eq('user_id', user.id).order('created_at', { ascending: false }),
     sb.from('profile_messages').select('id,profile_id,body,created_at').eq('user_id', user.id).order('created_at', { ascending: false }).limit(10),
   ])
+
+  // Be defensive with legacy or malformed rows: a null row must never crash the whole page.
+  const sessions = (sessionRows ?? []).filter((row) => row != null)
+  const saved = (savedRows ?? []).filter((row) => row != null)
+  const messages = (messageRows ?? []).filter((row) => row != null)
 
   return (
     <main className="wrap dash" style={{ paddingTop: 48 }}>
@@ -25,11 +30,11 @@ export default async function Scheduled() {
       <Flash />
 
       <div className="panel"><h3>Session requests</h3>
-        {sessions?.length ? (
+        {sessions.length ? (
           <div className="scroll"><table><thead><tr><th>When</th><th>Professional</th><th>Status</th><th /></tr></thead><tbody>
-            {sessions.map((s: any) => (
+            {sessions.map((s) => (
               <tr key={s.id}><td><LocalTime iso={s.starts_at} /></td>
-                <td><Link href={`/booking/${s.profile_id}`} className="view">{getProfile(s.profile_id)?.name}</Link></td>
+                <td><Link href={`/booking/${s.profile_id}`} className="view">{getProfile(s.profile_id)?.name ?? 'Profile unavailable'}</Link></td>
                 <td><span className={`pill ${s.status === 'requested' ? 'warn' : 'bad'}`}>{s.status}</span></td>
                 <td>{s.status === 'requested' && <form action={cancelSession}><input type="hidden" name="id" value={s.id} /><button className="btn sm ghost">Cancel</button></form>}</td></tr>
             ))}</tbody></table></div>
@@ -37,16 +42,16 @@ export default async function Scheduled() {
       </div>
 
       <div className="panel"><h3>Saved profiles</h3>
-        {saved?.length ? (
-          <div className="row">{saved.map((s: any) => { const p = getProfile(s.profile_id); return p && (
-            <Link key={p.id} href={`/booking/${p.id}`} className="chip">{p.emoji} {p.name} · {inr(p.price)}</Link>) })}</div>
+        {saved.length ? (
+          <div className="row">{saved.map((s) => { const p = getProfile(s.profile_id); return p ? (
+            <Link key={p.id} href={`/booking/${p.id}`} className="chip">{p.emoji} {p.name} · {inr(p.price)}</Link>) : null })}</div>
         ) : <p className="empty">Star a profile in the directory to keep it here.</p>}
       </div>
 
       <div className="panel"><h3>Recent messages</h3>
-        {messages?.length ? messages.map((m: any) => (
+        {messages.length ? messages.map((m) => (
           <div key={m.id} style={{ borderTop: '1px solid var(--line)', padding: '12px 0' }}>
-            <div className="small mute">To {getProfile(m.profile_id)?.name} · <LocalTime iso={m.created_at} /></div>
+            <div className="small mute">To {getProfile(m.profile_id)?.name ?? 'Profile unavailable'} · <LocalTime iso={m.created_at} /></div>
             <div style={{ whiteSpace: 'pre-wrap' }}>{m.body}</div>
           </div>
         )) : <p className="empty">Messages you send will appear here.</p>}
