@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
 import Flash from '@/components/Flash'
 import { LocalTime } from '@/components/client'
 import { getProfile, inr } from '@/lib/profiles'
@@ -10,10 +11,12 @@ export const metadata = { title: 'Scheduled · slotwise.' }
 export default async function Scheduled() {
   const sb = await createClient()
   const { data: { user } } = await sb.auth.getUser()
+  if (!user) redirect('/scheduled-access?next=%2Fscheduled')
+
   const [{ data: sessions }, { data: saved }, { data: messages }] = await Promise.all([
-    sb.from('schedule_requests').select('id,profile_id,starts_at,note,status').eq('user_id', user!.id).order('starts_at'),
-    sb.from('saved_profiles').select('profile_id').eq('user_id', user!.id).order('created_at', { ascending: false }),
-    sb.from('profile_messages').select('id,profile_id,body,created_at').eq('user_id', user!.id).order('created_at', { ascending: false }).limit(10),
+    sb.from('schedule_requests').select('id,profile_id,starts_at,note,status').eq('user_id', user.id).order('starts_at'),
+    sb.from('saved_profiles').select('profile_id').eq('user_id', user.id).order('created_at', { ascending: false }),
+    sb.from('profile_messages').select('id,profile_id,body,created_at').eq('user_id', user.id).order('created_at', { ascending: false }).limit(10),
   ])
 
   return (
