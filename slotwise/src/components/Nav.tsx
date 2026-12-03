@@ -30,7 +30,10 @@ export default function Nav({ signedIn, name }: { signedIn: boolean; name: strin
             </div>
           </details>
         ) : (
-          <Link href="/login" className="btn sm blue">Sign in</Link>
+          <div className="row" style={{ gap: 8 }}>
+            <Link href="/login" className="btn sm blue">Sign in</Link>
+            <Link href="/login?mode=signup" className="btn sm blue">Sign up</Link>
+          </div>
         )}
       </div>
     </header>
