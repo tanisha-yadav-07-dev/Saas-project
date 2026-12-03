@@ -8,15 +8,15 @@ export async function middleware(request: NextRequest) {
   const supabase = createServerClient(process.env.SUPABASE_URL!, process.env.SUPABASE_PUBLISHABLE_KEY!, {
     cookies: {
       getAll: () => request.cookies.getAll(),
-      setAll(cookies, headers) {
-        cookies.forEach(({ name, value }) => request.cookies.set(name, value))
+      setAll(cookiesToSet, headers: Record<string, string> = {}) {
+        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
         response = NextResponse.next({ request })
-        cookies.forEach(({ name, value, options }) =>
+        cookiesToSet.forEach(({ name, value, options }) =>
           response.cookies.set(name, value, {
             ...options, httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production',
           }),
         )
-        Object.entries(headers ?? {}).forEach(([k, v]) => response.headers.set(k, v))
+        Object.entries(headers).forEach(([k, v]) => response.headers.set(k, v))
       },
     },
   })
