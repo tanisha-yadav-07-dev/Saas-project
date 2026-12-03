@@ -1,0 +1,227 @@
+'use server'
+
+import { redirect } from 'next/navigation'
+import { z } from 'zod'
+import { back, explain, session } from '@/lib/act'
+import { createAdmin, createClient, getStripe } from '@/lib/server'
+import { safeNext, toCents } from '@/lib/util'
+
+const SITE = () => process.env.SITE_URL ?? 'http://localhost:3000'
+const uuid = z.string().uuid()
+
+const slugOf = (fd: FormData) => {
+  const s = String(fd.get('slug') ?? '')
+  return /^[a-z0-9-]{3,40}$/.test(s) ? s : ''
+}
+const dash = (fd: FormData) => `/dashboard?org=${slugOf(fd)}`
+
+async function hasRole(sb: Awaited<ReturnType<typeof createClient>>, org: string, ...roles: string[]) {
+  const { data } = await sb.rpc('org_role_of', { p_org: org })
+  return roles.includes(data)
+}
+
+/** An RLS-filtered UPDATE that touches 0 rows is a permission failure, not a success. */
+async function changed(q: PromiseLike<{ data: unknown[] | null; error: { code?: string; message: string } | null }>, fd: FormData, okMsg: string) {
+  const { data, error } = await q
+  if (error) return back(dash(fd), 'err', explain(error))
+  if (!data?.length) return back(dash(fd), 'err', 'You do not have permission for that.')
+  return back(dash(fd), 'ok', okMsg)
+}
+
+// ───────────── auth ─────────────
+const email = z.string().trim().toLowerCase().email().max(254)
+
+export async function signIn(fd: FormData) {
+  const next = safeNext(fd.get('next'), '/booking')
+  const here = `/login?next=${encodeURIComponent(next)}`
+  const p = z.object({ email, password: z.string().min(1).max(72) }).safeParse(Object.fromEntries(fd))
+  if (!p.success) return back(here, 'err', 'Enter your email and password.')
+  const sb = await createClient()
+  const { error } = await sb.auth.signInWithPassword(p.data)
+  if (error) return back(here, 'err', 'Invalid email or password.')
+  redirect(next)
+}
+
+export async function signUp(fd: FormData) {
+  const next = safeNext(fd.get('next'), '/booking')
+  const here = `/login?next=${encodeURIComponent(next)}`
+  const p = z.object({ email, password: z.string().min(10).max(72) }).safeParse(Object.fromEntries(fd))
+  if (!p.success) return back(here, 'err', 'Use a valid email and a password of at least 10 characters.')
+  const sb = await createClient()
+  const { data, error } = await sb.auth.signUp({
+    ...p.data,
+    options: { emailRedirectTo: `${SITE()}/auth/callback?next=${encodeURIComponent(next)}` },
+  })
+  if (error) return back(here, 'err', 'Could not create that account.')
+  if (data.session) redirect(next)
+  return back(here, 'ok', 'Check your inbox to confirm your email.')
+}
+
+export async function signOut() {
+  const sb = await createClient()
+  await sb.auth.signOut()
+  redirect('/')
+}
+
+// ───────────── storefront ─────────────
+export async function buy(fd: FormData) {
+  const here = `/store/${slugOf(fd)}`
+  const p = z.object({ org_id: uuid, product: uuid, qty: z.coerce.number().int().min(1).max(20) }).safeParse(Object.fromEntries(fd))
+  if (!p.success) return back(here, 'err', 'Invalid request.')
+  const { sb, user } = await session()
+  if (!user) return back(`/login?next=${encodeURIComponent(here)}`, 'err', 'Sign in to check out.')
+
+  // Stock is reserved and the price is read inside one DB transaction.
+  const { data: orderId, error } = await sb.rpc('check_and_reserve_inventory', {
+    p_org: p.data.org_id, p_items: [{ product_id: p.data.product, qty: p.data.qty }],
+  })
+  if (error) return back(here, 'err', explain(error))
+
+  let url: string | null = null
+  try {
+    const { data: order } = await sb.from('orders').select('currency, order_items(quantity, unit_cents, products(name))').eq('id', orderId).single()
+    const s = await getStripe().checkout.sessions.create({
+      mode: 'payment',
+      client_reference_id: orderId,
+      metadata: { order_id: orderId },
+      customer_email: user.email,
+      expires_at: Math.floor(Date.now() / 1000) + 1800,
+      line_items: order!.order_items.map((i: any) => ({
+        quantity: i.quantity,
+        price_data: { currency: order!.currency.toLowerCase(), unit_amount: i.unit_cents, product_data: { name: i.products?.name ?? 'Item' } },
+      })),
+      success_url: `${SITE()}${here}`,
+      cancel_url: `${SITE()}${here}`,
+    })
+    await createAdmin().from('orders').update({ stripe_session_id: s.id }).eq('id', orderId)
+    url = s.url
+  } catch {
+    await createAdmin().rpc('cancel_pending_order', { p_order: orderId }) // give the stock back
+  }
+  if (!url) return back(here, 'err', 'Checkout is unavailable right now.')
+  redirect(url)
+}
+
+export async function bookSlot(fd: FormData) {
+  const here = `/store/${slugOf(fd)}`
+  const p = z.object({ resource: uuid, start: z.string().datetime() }).safeParse(Object.fromEntries(fd))
+  if (!p.success) return back(here, 'err', 'Pick a valid time.')
+  const { sb, user } = await session()
+  if (!user) return back(`/login?next=${encodeURIComponent(here)}`, 'err', 'Sign in to book.')
+  const { error } = await sb.rpc('book_slot', { p_resource: p.data.resource, p_start: p.data.start })
+  if (error) return back(here, 'err', explain(error))
+  return back(here, 'ok', 'Request sent. The store will confirm it shortly.')
+}
+
+// ───────────── dashboard (RLS is the real gatekeeper; these only shape requests) ─────────────
+export async function createStore(fd: FormData) {
+  const p = z.object({
+    name: z.string().trim().min(2).max(80),
+    slug: z.string().regex(/^[a-z0-9-]{3,40}$/),
+    currency: z.enum(['USD', 'EUR', 'GBP', 'INR']),
+  }).safeParse(Object.fromEntries(fd))
+  if (!p.success) return back('/dashboard', 'err', 'Name 2+ chars, URL slug 3-40 lowercase letters, digits or dashes.')
+  const { sb } = await session()
+  const { error } = await sb.rpc('create_organization', { p_name: p.data.name, p_slug: p.data.slug, p_currency: p.data.currency })
+  if (error) return back('/dashboard', 'err', explain(error))
+  redirect(`/dashboard?org=${p.data.slug}`)
+}
+
+const item = z.object({
+  org_id: uuid,
+  name: z.string().trim().min(1).max(120),
+  description: z.string().trim().max(500).optional(),
+  price: z.string(),
+  stock: z.coerce.number().int().min(0).max(1_000_000).default(0),
+  minutes: z.coerce.number().int().min(15).max(480).default(60),
+})
+
+async function addItem(fd: FormData, table: 'products' | 'resources') {
+  const p = item.safeParse(Object.fromEntries(fd))
+  const cents = p.success ? toCents(p.data.price) : null
+  if (!p.success || cents === null) return back(dash(fd), 'err', 'Check the name and price (e.g. 12.50).')
+  const { sb } = await session()
+  const row = { org_id: p.data.org_id, name: p.data.name, description: p.data.description || null, amount_cents: cents }
+  const { error } = await sb.from(table).insert(table === 'products' ? { ...row, stock_count: p.data.stock } : { ...row, slot_minutes: p.data.minutes })
+  if (error) return back(dash(fd), 'err', explain(error))
+  return back(dash(fd), 'ok', 'Published.')
+}
+export async function addProduct(fd: FormData) {
+  return addItem(fd, 'products')
+}
+export async function addResource(fd: FormData) {
+  return addItem(fd, 'resources')
+}
+
+export async function archive(fd: FormData) {
+  const p = z.object({ table: z.enum(['products', 'resources']), id: uuid }).safeParse(Object.fromEntries(fd))
+  if (!p.success) return back(dash(fd), 'err', 'Invalid request.')
+  const { sb } = await session()
+  return changed(sb.from(p.data.table).update({ is_archived: true, is_active: false }).eq('id', p.data.id).select('id'), fd, 'Archived. Records are never hard-deleted.')
+}
+
+export async function setBooking(fd: FormData) {
+  const p = z.object({ id: uuid, status: z.enum(['confirmed', 'canceled']) }).safeParse(Object.fromEntries(fd))
+  if (!p.success) return back(dash(fd), 'err', 'Invalid request.')
+  const { sb } = await session()
+  return changed(sb.from('bookings').update({ status: p.data.status }).eq('id', p.data.id).select('id'), fd, `Booking ${p.data.status}.`)
+}
+
+export async function assignBooking(fd: FormData) {
+  const p = z.object({ id: uuid, staff: z.union([uuid, z.literal('')]) }).safeParse(Object.fromEntries(fd))
+  if (!p.success) return back(dash(fd), 'err', 'Invalid request.')
+  const { sb } = await session()
+  return changed(sb.from('bookings').update({ assigned_to: p.data.staff || null }).eq('id', p.data.id).select('id'), fd, 'Assignment saved.')
+}
+
+export async function setOrder(fd: FormData) {
+  const p = z.object({ id: uuid, op: z.enum(['fulfill', 'refund']) }).safeParse(Object.fromEntries(fd))
+  if (!p.success) return back(dash(fd), 'err', 'Invalid request.')
+  const { sb } = await session()
+  if (p.data.op === 'fulfill') {
+    return changed(sb.from('orders').update({ status: 'fulfilled' }).eq('id', p.data.id).eq('status', 'paid').select('id'), fd, 'Marked fulfilled.')
+  }
+  const { data: o } = await sb.from('orders').select('org_id, stripe_payment_intent, status').eq('id', p.data.id).maybeSingle()
+  // Customers can read their own order, so check the role before touching Stripe.
+  if (!o || !(await hasRole(sb, o.org_id, 'owner', 'admin'))) return back(dash(fd), 'err', 'You do not have permission for that.')
+  if (!o.stripe_payment_intent || !['paid', 'fulfilled'].includes(o.status)) return back(dash(fd), 'err', 'Only paid orders can be refunded.')
+  try {
+    await getStripe().refunds.create({ payment_intent: o.stripe_payment_intent }, { idempotencyKey: `refund-${p.data.id}` })
+  } catch {
+    return back(dash(fd), 'err', 'Stripe could not process the refund.')
+  }
+  return changed(sb.from('orders').update({ status: 'refunded' }).eq('id', p.data.id).in('status', ['paid', 'fulfilled']).select('id'), fd, 'Refunded.')
+}
+
+export async function setMember(fd: FormData) {
+  const p = z.object({ org_id: uuid, email, role: z.enum(['admin', 'staff', 'customer', 'remove']) }).safeParse(Object.fromEntries(fd))
+  if (!p.success) return back(dash(fd), 'err', 'Enter a valid email and role.')
+  const { sb } = await session()
+  if (!(await hasRole(sb, p.data.org_id, 'owner'))) return back(dash(fd), 'err', 'Only owners manage the team.')
+  const { data: target } = await createAdmin().from('profiles').select('id').eq('email', p.data.email).maybeSingle()
+  if (!target) return back(dash(fd), 'err', 'That person needs to sign up first.')
+  const q = p.data.role === 'remove'
+    ? sb.from('org_members').delete().eq('org_id', p.data.org_id).eq('user_id', target.id).select('user_id')
+    : sb.from('org_members').upsert({ org_id: p.data.org_id, user_id: target.id, role: p.data.role }, { onConflict: 'org_id,user_id' }).select('user_id')
+  return changed(q, fd, 'Team updated.')
+}
+
+export async function upgrade(fd: FormData) {
+  const p = z.object({ org_id: uuid, plan: z.enum(['pro', 'enterprise']) }).safeParse(Object.fromEntries(fd))
+  if (!p.success) return back(dash(fd), 'err', 'Invalid request.')
+  const { sb, user } = await session()
+  if (!user || !(await hasRole(sb, p.data.org_id, 'owner'))) return back(dash(fd), 'err', 'Only owners manage billing.')
+  const price = p.data.plan === 'pro' ? process.env.STRIPE_PRICE_PRO : process.env.STRIPE_PRICE_ENTERPRISE
+  if (!price) return back(dash(fd), 'err', 'That plan is not configured yet.')
+  const { data: sub } = await sb.from('subscriptions').select('stripe_customer_id').eq('org_id', p.data.org_id).single()
+  const s = await getStripe().checkout.sessions.create({
+    mode: 'subscription',
+    line_items: [{ price, quantity: 1 }],
+    customer: sub?.stripe_customer_id ?? undefined,
+    customer_email: sub?.stripe_customer_id ? undefined : user.email,
+    subscription_data: { metadata: { org_id: p.data.org_id } }, // the webhook finds the store through this
+    success_url: `${SITE()}${dash(fd)}`,
+    cancel_url: `${SITE()}${dash(fd)}`,
+  })
+  redirect(s.url!)
+}

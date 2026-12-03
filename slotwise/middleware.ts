@@ -1,0 +1,35 @@
+import { createServerClient } from '@supabase/ssr'
+import { NextResponse, type NextRequest } from 'next/server'
+
+// Refreshes the Supabase session on every request and keeps tokens in HttpOnly cookies (never localStorage).
+export async function middleware(request: NextRequest) {
+  let response = NextResponse.next({ request })
+
+  const supabase = createServerClient(process.env.SUPABASE_URL!, process.env.SUPABASE_PUBLISHABLE_KEY!, {
+    cookies: {
+      getAll: () => request.cookies.getAll(),
+      setAll(cookies, headers) {
+        cookies.forEach(({ name, value }) => request.cookies.set(name, value))
+        response = NextResponse.next({ request })
+        cookies.forEach(({ name, value, options }) =>
+          response.cookies.set(name, value, {
+            ...options, httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production',
+          }),
+        )
+        Object.entries(headers ?? {}).forEach(([k, v]) => response.headers.set(k, v))
+      },
+    },
+  })
+
+  const { data: { user } } = await supabase.auth.getUser() // verified with the Auth server, not just decoded
+  const { pathname } = request.nextUrl
+  if (!user && ['/dashboard', '/scheduled'].some((p) => pathname.startsWith(p))) {
+    const url = request.nextUrl.clone()
+    url.pathname = '/login'
+    url.search = `?next=${encodeURIComponent(pathname)}`
+    return NextResponse.redirect(url)
+  }
+  return response
+}
+
+export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico|api/webhooks).*)'] }
