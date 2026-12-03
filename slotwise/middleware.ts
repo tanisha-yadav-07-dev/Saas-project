@@ -23,7 +23,7 @@ export async function middleware(request: NextRequest) {
 
   const { data: { user } } = await supabase.auth.getUser() // verified with the Auth server, not just decoded
   const { pathname } = request.nextUrl
-  if (!user && pathname.startsWith('/scheduled')) {
+  if (!user && (pathname === '/scheduled' || pathname.startsWith('/scheduled/'))) {
     const url = request.nextUrl.clone()
     url.pathname = '/scheduled-access'
     url.search = '?next=%2Fscheduled'
