@@ -58,7 +58,7 @@ export async function GET(request: NextRequest) {
   } catch {
     return fail(request, 'state_failed')
   }
-  if (!context.orgId || !context.userId || !context.orgSlug || !context.nonce || context.expiresAt < Date.now()) {
+  if (!context.orgId || !context.userId || !context.orgSlug || !context.nonce || context.expiresAt <= Date.now()) {
     return fail(request, 'state_expired', context.orgSlug)
   }
 
@@ -113,7 +113,7 @@ export async function GET(request: NextRequest) {
     return fail(request, 'invalid_scopes', context.orgSlug)
   }
   const grantedScopes = (token.scope ?? '').split(',').map((scope) => scope.trim()).filter(Boolean)
-  if (!token.access_token || !token.refresh_token || !token.expires_in || !token.refresh_token_expires_in ||
+  if (!token.access_token?.startsWith('shpat_') || !token.refresh_token?.startsWith('shprt_') || !token.expires_in || !token.refresh_token_expires_in ||
       requestedScopes.some((scope) => !grantedScopes.includes(scope)) ||
       grantedScopes.some((scope) => !requestedScopes.includes(scope))) {
     return fail(request, 'token_response_invalid', context.orgSlug)
