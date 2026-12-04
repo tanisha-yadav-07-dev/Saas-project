@@ -164,7 +164,18 @@ export async function buy(fd: FormData) {
       success_url: `${SITE()}${here}`,
       cancel_url: `${SITE()}${here}`,
     })
-    await createAdmin().from('orders').update({ stripe_session_id: s.id }).eq('id', orderId)
+    const { data: linkedOrder, error: linkError } = await createAdmin()
+      .from('orders')
+      .update({ stripe_session_id: s.id })
+      .eq('id', orderId)
+      .eq('status', 'pending')
+      .select('id')
+      .maybeSingle()
+    if (linkError || !linkedOrder) {
+      // Never send a customer to checkout unless the exact Stripe session is bound to the DB order.
+      await getStripe().checkout.sessions.expire(s.id).catch(() => undefined)
+      throw new Error('Could not bind checkout session to pending order')
+    }
     url = s.url
   } catch {
     await createAdmin().rpc('cancel_pending_order', { p_order: orderId }) // give the stock back
@@ -297,7 +308,7 @@ export async function upgrade(fd: FormData) {
   if (!user || !(await hasRole(sb, p.data.org_id, 'owner'))) return back(dash(fd), 'err', 'Only owners manage billing.')
   const price = p.data.plan === 'pro' ? process.env.STRIPE_PRICE_PRO : process.env.STRIPE_PRICE_ENTERPRISE
   // Keep checkout in test mode until the full billing + webhook configuration is verified.
-  if (!price || !process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_') || !process.env.STRIPE_WEBHOOK_SECRET || !process.env.SITE_URL) {
+  if (!price || ! /^(sk|rk)_test_/.test(process.env.STRIPE_SECRET_KEY ?? '') || !process.env.STRIPE_WEBHOOK_SECRET || !process.env.SITE_URL) {
     return back(dash(fd), 'err', 'Test billing is not fully configured yet. Please try again later.')
   }
 
