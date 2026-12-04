@@ -42,6 +42,89 @@ update public.orders
    set expires_at = created_at + interval '45 minutes'
  where status = 'pending' and expires_at is null;
 
+-- Serialize per-account and per-store quota checks so concurrent requests cannot race plan limits.
+create or replace function public.create_organization(p_name text, p_slug text, p_currency text)
+returns uuid
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $function$
+declare
+  uid uuid := auth.uid();
+  organization_id uuid;
+begin
+  if uid is null then raise exception 'AUTH_REQUIRED'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(uid::text, 99301));
+  if (select count(*) from public.org_members where user_id = uid and role = 'owner') >= 3 then
+    raise exception 'INVALID: you can own at most 3 stores';
+  end if;
+  insert into public.organizations (name, slug, currency)
+  values (p_name, p_slug, p_currency)
+  returning id into organization_id;
+  insert into public.org_members (org_id, user_id, role)
+  values (organization_id, uid, 'owner');
+  insert into public.subscriptions (org_id) values (organization_id);
+  return organization_id;
+end;
+$function$;
+
+create or replace function public.enforce_booking()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $function$
+declare
+  plan public.plan_tier;
+  booking_limit integer;
+  current_count integer;
+begin
+  perform pg_advisory_xact_lock(hashtextextended(new.org_id::text, 99302));
+  plan := public.store_plan(new.org_id);
+  booking_limit := case plan when 'starter' then 50 when 'pro' then 1000 end;
+  if booking_limit is not null then
+    select count(*) into current_count
+    from public.bookings
+    where org_id = new.org_id and created_at >= date_trunc('month', now());
+    if current_count >= booking_limit then
+      raise exception 'PLAN_LIMIT: your % plan allows % bookings per month', plan, booking_limit;
+    end if;
+  end if;
+  return new;
+end;
+$function$;
+
+create or replace function public.enforce_catalog()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $function$
+declare
+  plan public.plan_tier;
+  item_limit integer;
+  current_count integer;
+begin
+  if tg_op = 'UPDATE' and not ((not old.is_active and new.is_active) or (old.is_archived and not new.is_archived)) then
+    return new;
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(new.org_id::text, 99302));
+  plan := public.store_plan(new.org_id);
+  if tg_table_name = 'products' then
+    item_limit := case plan when 'starter' then 20 when 'pro' then 500 end;
+    if item_limit is not null then
+      select count(*) into current_count
+      from public.products
+      where org_id = new.org_id and not is_archived and id <> new.id;
+      if current_count >= item_limit then
+        raise exception 'PLAN_LIMIT: your % plan allows % products', plan, item_limit;
+      end if;
+    end if;
+  end if;
+  return new;
+end;
+$function$;
+
 -- Server-only inventory reservation. The browser-facing user JWT can no longer call this.
 drop function if exists public.check_and_reserve_inventory(uuid, jsonb);
 create function public.check_and_reserve_inventory(p_org uuid, p_items jsonb, p_user uuid)
@@ -199,6 +282,7 @@ begin
     raise exception 'INVALID: pick a time within the next year';
   end if;
 
+  perform pg_advisory_xact_lock(hashtextextended(uid::text, 99303));
   select count(*) into upcoming_count
     from public.bookings b
    where b.user_id = uid and b.status <> 'canceled'
