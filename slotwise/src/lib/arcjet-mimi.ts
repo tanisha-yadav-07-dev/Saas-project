@@ -7,6 +7,11 @@ type MimiProtectionResult =
   | { allowed: false; status: 400 | 429 | 503; code: 'sensitive_info' | 'rate_limited' | 'security_unavailable'; retryAfter?: string }
 
 const key = getArcjetKey()
+
+async function hashUserId(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
 const mimiProtection = key
   ? arcjet({
       key,
@@ -34,7 +39,7 @@ export async function protectMimiRequest(request: Request, userId: string): Prom
       : { allowed: true }
   }
   try {
-    const decision = await mimiProtection.protect(request, { userId })
+    const decision = await mimiProtection.protect(request, { userId: await hashUserId(userId) })
     if (!decision.isDenied()) return { allowed: true }
     if (decision.reason.isSensitiveInfo()) return { allowed: false, status: 400, code: 'sensitive_info' }
     if (decision.reason.isRateLimit()) return { allowed: false, status: 429, code: 'rate_limited', retryAfter: '60' }
