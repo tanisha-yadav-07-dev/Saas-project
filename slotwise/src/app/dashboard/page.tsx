@@ -30,7 +30,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   if (!user) redirect('/login?next=/dashboard')
 
   const { data: mem } = await sb.from('org_members').select('role, organizations(id, slug, name, currency)').eq('user_id', user.id).neq('role', 'customer')
-  const m = mem?.find((x: any) => x.organizations.slug === sp.org) ?? mem?.[0]
+  const m = mem?.find((x: any) => {
+    const organization = Array.isArray(x.organizations) ? x.organizations[0] : x.organizations
+    return organization?.slug === sp.org
+  }) ?? mem?.[0]
 
   if (!m) {
     return (
@@ -46,7 +49,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     )
   }
 
-  const org = m.organizations, role: string = m.role
+  const org = (Array.isArray(m.organizations) ? m.organizations[0] : m.organizations) as { id: string; slug: string; name: string; currency: string } | undefined
+  if (!org) redirect('/dashboard')
+  const role: string = m.role
   const isAdmin = role === 'owner' || role === 'admin'
   const { data: sub } = await sb.from('subscriptions').select('plan,status').eq('org_id', org.id).single()
   const readOnly = sub?.status !== 'active'
@@ -63,7 +68,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <div className="row">
         <div><div className="kicker">{role} · {PLANS[(sub?.plan ?? 'starter') as keyof typeof PLANS].label}</div><h2 style={{ margin: '8px 0 0' }}>{org.name}</h2></div>
         <span className="spacer" />
-        {mem!.length > 1 && <form className="row"><select name="org" defaultValue={org.slug}>{mem!.map((x: any) => <option key={x.organizations.slug} value={x.organizations.slug}>{x.organizations.name}</option>)}</select><button className="btn sm">Switch</button></form>}
+        {mem!.length > 1 && <form className="row"><select name="org" defaultValue={org.slug}>{mem!.map((x: any) => {
+          const organization = Array.isArray(x.organizations) ? x.organizations[0] : x.organizations
+          return organization ? <option key={organization.slug} value={organization.slug}>{organization.name}</option> : null
+        })}</select><button className="btn sm">Switch</button></form>}
         <a className="btn sm" href={`/store/${org.slug}`}>View storefront</a>
       </div>
       <Flash />
