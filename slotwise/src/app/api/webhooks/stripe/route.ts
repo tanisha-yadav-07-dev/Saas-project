@@ -1,5 +1,6 @@
 import type Stripe from 'stripe'
 import { createAdmin, getStripe } from '@/lib/server'
+import { readBoundedText } from '@/lib/request-body'
 
 export const runtime = 'nodejs'
 
@@ -17,10 +18,13 @@ async function must(q: PromiseLike<{ error: { message: string } | null }>) {
 export async function POST(req: Request) {
   // 1. Authenticate the sender: HMAC over the RAW body with the endpoint secret.
   const sig = req.headers.get('stripe-signature')
-  if (!sig) return new Response('missing signature', { status: 400 })
+  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET
+  if (!sig || !webhookSecret) return new Response('invalid webhook configuration', { status: 400 })
+  const rawBody = await readBoundedText(req, 1_048_576)
+  if (!rawBody) return new Response('invalid payload', { status: 400 })
   let event: Stripe.Event
   try {
-    event = getStripe().webhooks.constructEvent(await req.text(), sig, process.env.STRIPE_WEBHOOK_SECRET!)
+    event = getStripe().webhooks.constructEvent(rawBody, sig, webhookSecret)
   } catch {
     return new Response('invalid signature', { status: 400 })
   }
