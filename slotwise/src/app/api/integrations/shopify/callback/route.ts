@@ -5,7 +5,7 @@ import { encryptShopifyToken, safeEqual, signShopifyState } from '@/lib/shopify-
 
 export const runtime = 'nodejs'
 
-type OAuthState = { orgId: string; orgSlug: string; userId: string; expiresAt: number; nonce: string }
+type OAuthState = { orgId: string; orgSlug: string; userId: string; shop: string; expiresAt: number; nonce: string }
 type TokenResponse = {
   access_token?: string
   refresh_token?: string
@@ -58,7 +58,7 @@ export async function GET(request: NextRequest) {
   } catch {
     return fail(request, 'state_failed')
   }
-  if (!context.orgId || !context.userId || !context.orgSlug || !context.nonce || context.expiresAt < Date.now()) {
+  if (!context.orgId || !context.userId || !context.orgSlug || !context.nonce || context.expiresAt < Date.now() || context.shop !== shop) {
     return fail(request, 'state_expired', context.orgSlug)
   }
 
@@ -112,17 +112,38 @@ export async function GET(request: NextRequest) {
   }, { onConflict: 'org_id' })
   if (error) return fail(request, 'save_failed', context.orgSlug)
 
-  // Subscribe to uninstall so revoked integrations are removed promptly.
+  // Register all mandatory Shopify privacy topics before treating the integration as connected.
+  const callbackUrl = `${site}/api/webhooks/shopify`
+  const mutation = `mutation {
+    appUninstalled: webhookSubscriptionCreate(topic: APP_UNINSTALLED, webhookSubscription: {callbackUrl: "${callbackUrl}", format: JSON}) { userErrors { field message } }
+    customersDataRequest: webhookSubscriptionCreate(topic: CUSTOMERS_DATA_REQUEST, webhookSubscription: {callbackUrl: "${callbackUrl}", format: JSON}) { userErrors { field message } }
+    customersRedact: webhookSubscriptionCreate(topic: CUSTOMERS_REDACT, webhookSubscription: {callbackUrl: "${callbackUrl}", format: JSON}) { userErrors { field message } }
+    shopRedact: webhookSubscriptionCreate(topic: SHOP_REDACT, webhookSubscription: {callbackUrl: "${callbackUrl}", format: JSON}) { userErrors { field message } }
+  }`
   try {
-    await fetch(`https://${shop}/admin/api/${process.env.SHOPIFY_API_VERSION ?? '2026-10'}/graphql.json`, {
+    const response = await fetch(`https://${shop}/admin/api/${process.env.SHOPIFY_API_VERSION ?? '2026-10'}/graphql.json`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'X-Shopify-Access-Token': token.access_token },
-      body: JSON.stringify({
-        query: 'mutation { webhookSubscriptionCreate(topic: APP_UNINSTALLED, webhookSubscription: {callbackUrl: "' + site + '/api/webhooks/shopify", format: JSON}) { userErrors { field message } webhookSubscription { id } } }',
-      }),
+      body: JSON.stringify({ query: mutation }),
       cache: 'no-store',
     })
-  } catch { /* Connection is saved; webhook can be configured after credentials/setup are corrected. */ }
+    const result = await response.json() as {
+      errors?: unknown[]
+      data?: Record<string, { userErrors?: Array<{ message: string }> }>
+    }
+    const topics = ['appUninstalled', 'customersDataRequest', 'customersRedact', 'shopRedact']
+    const failed = !response.ok || !!result.errors?.length ||
+      topics.some((topic) => (result.data?.[topic]?.userErrors?.length ?? 0) > 0)
+    if (failed) {
+      await admin.from('shopify_connections').delete().eq('org_id', context.orgId)
+      return fail(request, 'privacy_webhooks_failed', context.orgSlug)
+    }
+  } catch {
+    await admin.from('shopify_connections').delete().eq('org_id', context.orgId)
+    return fail(request, 'privacy_webhooks_failed', context.orgSlug)
+  }
 
-  return fail(request, 'connected', context.orgSlug)
+  const success = NextResponse.redirect(new URL(`/dashboard?org=${encodeURIComponent(context.orgSlug)}&shopify=connected`, site))
+  success.cookies.delete('slotwise_shopify_oauth')
+  return success
 }

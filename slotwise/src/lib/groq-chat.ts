@@ -1,6 +1,7 @@
 import 'server-only'
+import { createHmac } from 'node:crypto'
 import { z } from 'zod'
-import { createClient } from '@/lib/server'
+import { createAdmin, createClient } from '@/lib/server'
 
 export const runtime = 'nodejs'
 
@@ -77,45 +78,53 @@ export async function handleGroqChat(req: Request) {
   const legacy = parsed.success ? null : legacySchema.safeParse(body)
   if (!parsed.success && !legacy?.success) return jsonError('Please send a message of up to 500 characters.', 400)
 
+  const origin = req.headers.get('origin')
+  const allowedOrigins = new Set<string>()
+  if (process.env.SITE_URL) allowedOrigins.add(new URL(process.env.SITE_URL).origin)
+  if (process.env.VERCEL_URL) allowedOrigins.add(`https://${process.env.VERCEL_URL}`)
+  if (process.env.NODE_ENV !== 'production') allowedOrigins.add(new URL(req.url).origin)
+  if (!origin || !allowedOrigins.has(origin)) return jsonError('Request origin could not be verified.', 403)
+
   const sb = await createClient()
   const { data: { user } } = await sb.auth.getUser()
   if (!user) return jsonError('Sign in to chat with Mimi.', 401)
-
-  const key = process.env.GROQ_API_KEY
-  if (!key) return jsonError('Chat is not configured yet. Add the Groq API key on the server.', 503)
-
-  // Atomic shared/per-user quota check; safe across concurrent Vercel instances.
-  const { data: quota, error: quotaError } = await sb.rpc('consume_mimi_quota')
-  if (quotaError) return jsonError('Chat is temporarily unavailable. Please try again shortly.', 503)
-  if (quota === 'user_limit') {
-    return jsonError('You have reached the hourly chat limit. Please try again later.', 429, { 'Retry-After': '60' })
-  }
-  if (quota !== 'allowed') {
-    return jsonError('Please wait a few seconds and try again.', 429, { 'Retry-After': '15' })
-  }
 
   let messages: Array<{ role: 'user' | 'assistant'; content: string }>
   let systemPrompt = SYSTEM_PROMPT
 
   if (parsed.success) {
-    // Keep at most seven previous turns plus the new user message (eight total).
-    // Client-supplied assistant turns are untrusted and can be forged to smuggle instructions.
-    // Only retain user turns; the server-owned system instruction remains authoritative.
     messages = [
       ...parsed.data.history.filter((turn) => turn.role === 'user').slice(-7),
       { role: 'user', content: parsed.data.message },
     ]
   } else if (legacy?.success) {
-    // Ignore client-supplied assistant messages in the legacy endpoint too.
     messages = legacy.data.messages.filter((turn) => turn.role === 'user').slice(-8)
     if (legacy.data.mode === 'polish') systemPrompt += POLISH_INSTRUCTION
   } else {
     return jsonError('Please send a valid message.', 400)
   }
+  if (!messages.length) return jsonError('Please send a valid message.', 400)
+  if (isBlockedRequest(messages)) return Response.json({ reply: REFUSAL })
 
-  if (isBlockedRequest(messages)) {
-    return Response.json({ reply: REFUSAL })
-  }
+  const key = process.env.GROQ_API_KEY
+  if (!key) return jsonError('Chat is not configured yet. Add the Groq API key on the server.', 503)
+
+  // Hash the trusted edge IP with a server secret; never persist the raw address.
+  const forwarded = req.headers.get('x-vercel-forwarded-for') ?? req.headers.get('x-forwarded-for') ?? ''
+  const ip = forwarded.split(',')[0]?.trim() || 'unknown'
+  const rateSecret = process.env.MIMI_RATE_LIMIT_SECRET || process.env.SUPABASE_SECRET_KEY
+  if (!rateSecret) return jsonError('Chat is temporarily unavailable. Please try again shortly.', 503)
+  const ipHash = createHmac('sha256', rateSecret).update(ip).digest('hex')
+
+  // Server-only atomic shared, per-user and per-IP quota. Unsafe requests are rejected above
+  // and do not consume a paid provider request or a user's quota.
+  const { data: quota, error: quotaError } = await createAdmin().rpc('consume_mimi_quota', {
+    p_user: user.id, p_ip_hash: ipHash,
+  })
+  if (quotaError) return jsonError('Chat is temporarily unavailable. Please try again shortly.', 503)
+  if (quota === 'user_limit') return jsonError('You have reached the hourly chat limit. Please try again later.', 429, { 'Retry-After': '60' })
+  if (quota === 'ip_limit') return jsonError('This network has reached the hourly chat limit. Please try again later.', 429, { 'Retry-After': '60' })
+  if (quota !== 'allowed') return jsonError('Please wait a few seconds and try again.', 429, { 'Retry-After': '15' })
 
   const model = process.env.GROQ_MODEL || 'openai/gpt-oss-20b'
 
