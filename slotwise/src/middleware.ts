@@ -4,6 +4,8 @@ import { NextResponse, type NextRequest } from 'next/server'
 function applySecurityHeaders(response: NextResponse, contentSecurityPolicy: string) {
   response.headers.set('Content-Security-Policy', contentSecurityPolicy)
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin')
+  response.headers.set('X-Content-Type-Options', 'nosniff')
+  response.headers.set('X-Frame-Options', 'DENY')
   return response
 }
 
@@ -36,15 +38,16 @@ export async function middleware(request: NextRequest) {
     }
   }
 
+  const turnstileOrigin = 'https://challenges.cloudflare.com'
   const contentSecurityPolicy = [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${analyticsOrigin}`,
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${analyticsOrigin} ${turnstileOrigin}`,
     "script-src-attr 'none'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
-    `connect-src 'self' ${supabaseOrigin} ${supabaseWebSocketOrigin} https://api.stripe.com`,
-    "frame-src 'self' https://checkout.stripe.com https://js.stripe.com",
+    `connect-src 'self' ${supabaseOrigin} ${supabaseWebSocketOrigin} https://api.stripe.com ${turnstileOrigin}`,
+    `frame-src 'self' https://checkout.stripe.com https://js.stripe.com ${turnstileOrigin}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self' https://checkout.stripe.com",
@@ -90,6 +93,36 @@ export async function middleware(request: NextRequest) {
 
   const { data: { user } } = await supabase.auth.getUser()
   const { pathname } = request.nextUrl
+
+  // The verification endpoint and page must remain reachable while the gate is active.
+  // OAuth callbacks must also finish so the newly established session can be challenged.
+  const captchaExempt =
+    pathname === '/captcha' ||
+    pathname.startsWith('/captcha/') ||
+    pathname === '/api/captcha/verify' ||
+    pathname.startsWith('/auth/') ||
+    pathname.startsWith('/api/webhooks/')
+
+  if (user && !captchaExempt) {
+    // Fail closed: a missing row, expired timestamp, or database error never grants access.
+    const { data: profile, error } = await supabase
+      .from('member_profiles')
+      .select('captcha_verified_at')
+      .eq('user_id', user.id)
+      .maybeSingle()
+
+    const verifiedAt = profile?.captcha_verified_at ? Date.parse(profile.captcha_verified_at) : NaN
+    const isVerified = !error && Number.isFinite(verifiedAt) &&
+      verifiedAt <= Date.now() && Date.now() - verifiedAt < 24 * 60 * 60 * 1000
+
+    if (!isVerified) {
+      const url = request.nextUrl.clone()
+      url.pathname = '/captcha'
+      url.search = ''
+      url.searchParams.set('next', `${pathname}${request.nextUrl.search}`)
+      return applySecurityHeaders(NextResponse.redirect(url), contentSecurityPolicy)
+    }
+  }
 
   if (!user && (pathname === '/scheduled' || pathname.startsWith('/scheduled/'))) {
     const url = request.nextUrl.clone()
