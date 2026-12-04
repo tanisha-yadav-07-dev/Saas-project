@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { createHmac } from 'node:crypto'
 import { createClient, createAdmin } from '@/lib/server'
 import { encryptShopifyToken, safeEqual, signShopifyState } from '@/lib/shopify-crypto'
 
@@ -24,14 +25,10 @@ function validCallbackHmac(params: URLSearchParams) {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([key, value]) => `${key}=${value}`)
     .join('&')
-  const expected = (awaitHmac(message))
+  const expected = createHmac('sha256', process.env.SHOPIFY_API_SECRET).update(message).digest('hex')
   return safeEqual(received, expected)
 }
 
-function awaitHmac(message: string) {
-  const { createHmac } = require('node:crypto') as typeof import('node:crypto')
-  return createHmac('sha256', process.env.SHOPIFY_API_SECRET!).update(message).digest('hex')
-}
 
 function fail(request: NextRequest, code: string, slug?: string) {
   const url = new URL('/dashboard', SITE() || request.url)
@@ -117,7 +114,7 @@ export async function GET(request: NextRequest) {
 
   // Subscribe to uninstall so revoked integrations are removed promptly.
   try {
-    await fetch(`https://${shop}/admin/api/2026-10/graphql.json`, {
+    await fetch(`https://${shop}/admin/api/${process.env.SHOPIFY_API_VERSION ?? '2026-10'}/graphql.json`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'X-Shopify-Access-Token': token.access_token },
       body: JSON.stringify({
