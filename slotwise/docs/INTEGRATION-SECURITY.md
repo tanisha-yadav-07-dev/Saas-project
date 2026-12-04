@@ -46,7 +46,7 @@ Generate each Shopify encryption key independently using `openssl rand -base64 3
 
 ### Stripe
 - Use a separate Stripe test account/key and live account/key.
-- Prefer restricted API keys (`rk_test_` / `rk_live_`) over standard secret keys.
+- The application accepts only restricted API keys (`rk_test_` / `rk_live_`); standard `sk_` keys are rejected.
 - Grant only the endpoint permissions needed by the current code paths: Checkout Sessions create/retrieve/expire, Payment Intents read, Refunds create, Subscriptions read/write, Customers read/write where Checkout creates a customer, and Prices read.
 - Use a distinct webhook signing secret for each mode and endpoint.
 - Keep the demo storefront behind `STRIPE_MOCK_CHECKOUT_ENABLED=true` and ensure it is only enabled in Preview/Sandbox.
