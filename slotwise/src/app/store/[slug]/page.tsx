@@ -1,12 +1,56 @@
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import Flash from '@/components/Flash'
 import { LocalTime, SlotPicker } from '@/components/client'
 import { createClient } from '@/lib/server'
+import { MOCK_STORES } from '@/lib/mock-stores'
 import { money } from '@/lib/util'
-import { bookSlot, buy } from '../../actions'
+import { bookSlot, buy, buyMockProduct } from '../../actions'
 
-export default async function Store({ params }: { params: Promise<{ slug: string }> }) {
+export default async function Store({ params, searchParams }: {
+  params: Promise<{ slug: string }>
+  searchParams: Promise<{ checkout?: string }>
+}) {
   const { slug } = await params
+  const mockStore = MOCK_STORES.find((store) => store.slug === slug)
+
+  if (mockStore) {
+    const { checkout } = await searchParams
+    return (
+      <main className="wrap" style={{ padding: '48px 24px' }}>
+        <Link href="/stores" className="view">← All stores</Link>
+        <div className="store-avatar" style={{ background: mockStore.tint, marginTop: 24 }} aria-hidden="true">{mockStore.icon}</div>
+        <div className="kicker" style={{ marginTop: 18 }}>{mockStore.category} · {mockStore.city} · Demo shop</div>
+        <h1 style={{ fontSize: 'clamp(34px,5vw,56px)' }}>{mockStore.name}</h1>
+        <p className="lead" style={{ maxWidth: 680 }}>{mockStore.description}</p>
+        {checkout === 'success' && <p className="flash ok" role="status">Payment completed in Stripe test mode. This is a demo order; no real product will be shipped.</p>}
+        <Flash />
+        <section className="block">
+          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'end' }}>
+            <div><div className="kicker">Shop collection</div><h2>Products</h2></div>
+            <span className="mute small">{mockStore.products.length} sample products</span>
+          </div>
+          <div className="grid3">
+            {mockStore.products.map((product) => (
+              <article className="card" key={product.id}>
+                <div className="store-avatar" style={{ background: mockStore.tint }} aria-hidden="true">{mockStore.icon}</div>
+                <h3>{product.name}</h3>
+                <p className="mute small">{product.description}</p>
+                <div className="price">{money(product.amount, mockStore.currency)}</div>
+                <form action={buyMockProduct} style={{ marginTop: 14 }}>
+                  <input type="hidden" name="slug" value={mockStore.slug} />
+                  <input type="hidden" name="product" value={product.id} />
+                  <button className="btn sm blue" type="submit">Buy</button>
+                </form>
+              </article>
+            ))}
+          </div>
+        </section>
+        <p className="mute small">Demo checkout only. All sample-store payments are processed by the Slotwise Stripe test account.</p>
+      </main>
+    )
+  }
+
   const sb = await createClient()
   const { data: org } = await sb.from('organizations').select('id,name,currency').eq('slug', slug).eq('is_archived', false).maybeSingle()
   if (!org) notFound()
