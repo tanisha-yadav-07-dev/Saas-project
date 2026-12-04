@@ -1,6 +1,6 @@
 import 'server-only'
 import { z } from 'zod'
-import { createClient } from '@/lib/server'
+import { createAdmin, createClient } from '@/lib/server'
 import { readBoundedText } from '@/lib/request-body'
 
 export const runtime = 'nodejs'
@@ -95,7 +95,7 @@ export async function handleGroqChat(req: Request) {
   if (!key) return jsonError('Chat is not configured yet. Add the Groq API key on the server.', 503)
 
   // Atomic Postgres quotas are shared across Vercel instances and run before Groq is called.
-  const { data: quota, error: quotaError } = await sb.rpc('consume_mimi_quota')
+  const { data: quota, error: quotaError } = await createAdmin().rpc('consume_mimi_quota', { p_user_id: user.id })
   if (quotaError) return jsonError('Chat is temporarily unavailable. Please try again shortly.', 503)
   if (quota === 'user_hour_limit') {
     return jsonError('You have reached the hourly chat limit (15 messages). Please try again later.', 429, { 'Retry-After': '3600' })
