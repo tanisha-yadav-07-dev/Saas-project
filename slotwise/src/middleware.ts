@@ -15,7 +15,10 @@ export async function middleware(request: NextRequest) {
   const protection = await protectIncoming(request, 'app')
   if (!protection.allowed) {
     return NextResponse.json(
-      { error: protection.code === 'rate_limited' ? 'Too many requests.' : 'Request could not be authorized.' },
+      {
+        error: protection.code === 'rate_limited' ? 'Too many requests.' : 'Request could not be authorized.',
+        ...(request.nextUrl.pathname === '/api/integrations/status' ? { status: 'not_authorized_for_account', integrations: {} } : {}),
+      },
       { status: protection.status, headers: { 'Cache-Control': 'no-store', 'Retry-After': protection.retryAfter ?? '60' } },
     )
   }
