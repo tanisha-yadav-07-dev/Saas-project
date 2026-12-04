@@ -60,7 +60,8 @@ export async function POST(req: Request) {
         }
         break
       }
-      case 'checkout.session.expired': {
+      case 'checkout.session.expired':
+      case 'checkout.session.async_payment_failed': {
         const s = event.data.object as Stripe.Checkout.Session
         if (s.metadata?.order_id) await must(db.rpc('cancel_pending_order', { p_order: s.metadata.order_id }))
         break
