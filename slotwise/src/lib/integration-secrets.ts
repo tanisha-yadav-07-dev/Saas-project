@@ -85,6 +85,12 @@ export function getShopifyTokenEncryptionKey(): string {
   return key
 }
 
+export function getMimiRateLimitSecret(): string {
+  const mode = getIntegrationMode()
+  if (!mode) return ''
+  return process.env[`MIMI_RATE_LIMIT_SECRET_${mode.toUpperCase()}`] ?? getSupabaseSecretKey()
+}
+
 export function getGroqApiKey(): string {
   const key = selectedSecret('GROQ_API_KEY')
   if (!key) throw new Error('Groq API key is not configured for the selected integration mode')
