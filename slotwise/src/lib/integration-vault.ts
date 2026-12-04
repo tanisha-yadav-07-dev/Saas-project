@@ -4,7 +4,10 @@ import { integrationReadiness } from '@/lib/integration-secrets'
 import { protectAccountRequest } from '@/lib/arcjet'
 
 export type VaultResult =
-  | { ok: true; accountId: string; role: 'owner' | 'admin'; integrations: ReturnType<typeof integrationReadiness> & { shopify: ReturnType<typeof integrationReadiness>['shopify'] & { connected: boolean; shopDomain: string; scopes: string } } }
+  | { ok: true; accountId: string; role: 'owner' | 'admin'; integrations: ReturnType<typeof integrationReadiness> & {
+    shopify: ReturnType<typeof integrationReadiness>['shopify'] & { connected: boolean; connectionStatus: 'not_connected' | 'connected' | 'refresh_required' | 'reauthorization_required'; shopDomain: string; scopes: string }
+    billing: { plan: string; status: string }
+  } }
   | { ok: false; status: 401 | 403 | 429 | 503; code: 'not_authorized_for_account' }
 
 const denied = (status: 401 | 403 | 429 | 503): VaultResult => ({ ok: false, status, code: 'not_authorized_for_account' })
@@ -34,13 +37,30 @@ export async function readAccountIntegrationStatus(accountId: string, request: R
   if (!rate.allowed) return denied(rate.status)
 
   // Service-role lookup happens only after the verified tenant owner/admin check.
-  const { data: connection, error } = await createAdmin()
-    .from('shopify_connections')
-    .select('shop_domain,granted_scopes')
-    .eq('org_id', accountId)
-    .maybeSingle()
-
-  if (error) throw new Error('Could not inspect the tenant integration connection')
+  const admin = createAdmin()
+  const [connectionResult, billingResult] = await Promise.all([
+    admin.from('shopify_connections')
+      .select('shop_domain,granted_scopes,access_token_expires_at,refresh_token_expires_at')
+      .eq('org_id', accountId)
+      .maybeSingle(),
+    admin.from('subscriptions')
+      .select('plan,status')
+      .eq('org_id', accountId)
+      .maybeSingle(),
+  ])
+  if (connectionResult.error || billingResult.error) throw new Error('Could not inspect the tenant integration state')
+  const connection = connectionResult.data
+  const billing = billingResult.data
+  const now = Date.now()
+  const accessValid = !!connection && (!connection.access_token_expires_at || new Date(connection.access_token_expires_at).getTime() > now)
+  const refreshValid = !!connection && (!connection.refresh_token_expires_at || new Date(connection.refresh_token_expires_at).getTime() > now)
+  const connectionStatus = !connection
+    ? 'not_connected'
+    : accessValid
+      ? 'connected'
+      : refreshValid
+        ? 'refresh_required'
+        : 'reauthorization_required'
 
   const status = integrationReadiness()
   return {
@@ -51,10 +71,12 @@ export async function readAccountIntegrationStatus(accountId: string, request: R
       ...status,
       shopify: {
         ...status.shopify,
-        connected: !!connection,
+        connected: accessValid || refreshValid,
+        connectionStatus,
         shopDomain: connection?.shop_domain ?? '',
         scopes: connection?.granted_scopes ?? '',
       },
+      billing: { plan: billing?.plan ?? 'unknown', status: billing?.status ?? 'not_configured' },
     },
   }
 }
