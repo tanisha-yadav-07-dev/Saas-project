@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { createAdmin } from '@/lib/server'
+import { protectIncoming } from '@/lib/arcjet'
+import { getShopifyApiSecret } from '@/lib/integration-secrets'
 
 export const runtime = 'nodejs'
 
 export async function POST(request: NextRequest) {
-  const secret = process.env.SHOPIFY_API_SECRET
+  const protection = await protectIncoming(request, 'webhook')
+  if (!protection.allowed) return NextResponse.json({ error: 'Webhook temporarily unavailable' }, { status: protection.status })
+  let secret = ''
+  try { secret = getShopifyApiSecret() } catch { return NextResponse.json({ error: 'Webhook not configured' }, { status: 503 }) }
   const signature = request.headers.get('x-shopify-hmac-sha256')
   const shop = request.headers.get('x-shopify-shop-domain')?.toLowerCase()
   const topic = request.headers.get('x-shopify-topic')
