@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, security/hardening-2026-12]
+    branches: [main, security/hardening-2026-12, security/arcjet-secret-vault]
 
 permissions:
   contents: read
