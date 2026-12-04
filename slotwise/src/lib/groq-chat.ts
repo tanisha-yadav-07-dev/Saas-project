@@ -1,4 +1,5 @@
 import 'server-only'
+import { createHmac } from 'node:crypto'
 import { z } from 'zod'
 import { createAdmin, createClient } from '@/lib/server'
 import { readBoundedText } from '@/lib/request-body'
@@ -61,8 +62,21 @@ const jsonError = (error: string, status: number, headers?: HeadersInit) =>
   Response.json({ error }, { status, headers })
 
 export async function handleGroqChat(req: Request) {
-  const rawBody = await req.text().catch(() => '')
-  if (!rawBody || rawBody.length > 12_000) return jsonError('Invalid request.', 400)
+  const origin = req.headers.get('origin')
+  const allowedOrigins = new Set<string>()
+  if (process.env.SITE_URL) {
+    try { allowedOrigins.add(new URL(process.env.SITE_URL).origin) } catch {}
+  }
+  if (process.env.VERCEL_URL) allowedOrigins.add(`https://${process.env.VERCEL_URL}`)
+  if (process.env.NODE_ENV !== 'production') {
+    try { allowedOrigins.add(new URL(req.url).origin) } catch {}
+  }
+  if (!origin || !allowedOrigins.has(origin)) return jsonError('Request origin could not be verified.', 403)
+  if (!req.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
+    return jsonError('Invalid request.', 415)
+  }
+  const rawBody = await readBoundedText(req, 12_000)
+  if (!rawBody) return jsonError('Invalid request.', 400)
 
   let body: unknown
   try {
@@ -94,14 +108,29 @@ export async function handleGroqChat(req: Request) {
   const key = process.env.GROQ_API_KEY
   if (!key) return jsonError('Chat is not configured yet. Add the Groq API key on the server.', 503)
 
+  // Hash the Vercel edge IP; never persist the raw network address.
+  const forwarded = req.headers.get('x-vercel-forwarded-for') ?? req.headers.get('x-forwarded-for') ?? ''
+  const ip = forwarded.split(',')[0]?.trim()
+  const rateSecret = process.env.SUPABASE_SECRET_KEY
+  if (!ip || !rateSecret) return jsonError('Chat is temporarily unavailable. Please try again shortly.', 503)
+  const ipHash = createHmac('sha256', rateSecret).update(ip).digest('hex')
+
   // Atomic Postgres quotas are shared across Vercel instances and run before Groq is called.
-  const { data: quota, error: quotaError } = await createAdmin().rpc('consume_mimi_quota', { p_user_id: user.id })
+  const { data: quota, error: quotaError } = await createAdmin().rpc('consume_mimi_quota', {
+    p_user_id: user.id, p_ip_hash: ipHash,
+  })
   if (quotaError) return jsonError('Chat is temporarily unavailable. Please try again shortly.', 503)
   if (quota === 'user_hour_limit') {
     return jsonError('You have reached the hourly chat limit (15 messages). Please try again later.', 429, { 'Retry-After': '3600' })
   }
   if (quota === 'user_daily_limit') {
-    return jsonError('You have reached the daily chat limit (40 messages). Please try again tomorrow.', 429, { 'Retry-After': '3600' })
+    return jsonError('You have reached the daily chat limit (10 messages). Please try again tomorrow.', 429, { 'Retry-After': '3600' })
+  }
+  if (quota === 'ip_daily_limit') {
+    return jsonError('This network has reached the daily demo chat limit. Please try again tomorrow.', 429, { 'Retry-After': '3600' })
+  }
+  if (quota === 'global_daily_limit') {
+    return jsonError('Demo AI daily capacity reached. Please try again tomorrow.', 429, { 'Retry-After': '3600' })
   }
   if (quota !== 'allowed') {
     return jsonError('Mimi is busy right now. Please wait a moment and try again.', 429, { 'Retry-After': '15' })
