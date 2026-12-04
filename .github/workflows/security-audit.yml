@@ -2,12 +2,16 @@ name: Security audit
 
 on:
   push:
-    branches: [main, security/arcjet-secret-vault]
+    branches: [main]
   pull_request:
     branches: [main, security/hardening-2026-12]
 
 permissions:
   contents: write
+
+concurrency:
+  group: security-audit-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   audit:
@@ -56,6 +60,7 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add package-lock.json
             git commit -m "chore: lock Arcjet dependency tree"
+            git pull --rebase origin "${BRANCH_NAME}"
             git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:${BRANCH_NAME}"
           fi
 
