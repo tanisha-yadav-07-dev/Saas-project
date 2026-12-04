@@ -37,9 +37,9 @@ export async function readAccountIntegrationStatus(accountId: string, request: R
   if (!rate.allowed) return denied(rate.status)
 
   // Service-role lookup happens only after the verified store-owner check.
-  const admin = createAdmin()
+  const serviceClient = createAdmin()
   const [connectionResult, billingResult] = await Promise.all([
-    admin.from('shopify_connections')
+    serviceClient.from('shopify_connections')
       .select('shop_domain,granted_scopes,access_token_expires_at,refresh_token_encrypted,refresh_token_expires_at')
       .eq('org_id', accountId)
       .maybeSingle(),
