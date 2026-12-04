@@ -3,10 +3,18 @@
 ## Security contract
 
 - All provider credentials are read only in server-only modules. Never return a raw secret, token, webhook signing secret, connection string, or environment value to a client.
-- `/api/integrations/status?account=<organization UUID>` requires a verified Supabase session and an `owner` or `admin` membership in that exact organization. It returns only configured flags, fixed masks (`••••••••`), mode labels, Shopify shop domain/scopes and non-secret connection status, plus the tenant's billing plan/status. It never returns Stripe customer/subscription IDs or Shopify tokens.
-- Missing sessions, non-owner/admin members, malformed account IDs, Arcjet denials, and suspicious traffic receive no tenant integration metadata. The response uses `not_authorized_for_account` to avoid account enumeration.
+- `/api/integrations/status?account=<organization UUID>` requires a verified Supabase session and the `owner` membership in that exact organization. It returns only configured flags, fixed masks (`••••••••`), mode labels, Shopify shop domain/scopes and non-secret connection status, plus the tenant's billing plan/status. It never returns Stripe customer/subscription IDs or Shopify tokens.
+- Missing sessions, non-owner members, malformed account IDs, Arcjet denials, and suspicious traffic receive no tenant integration metadata. The response uses `not_authorized_for_account` to avoid account enumeration.
 - Status responses are private and non-cacheable.
 - Preview never falls back to unsuffixed production Supabase or provider credentials.
+
+## Demo access model — no platform administrators
+
+- There is no platform-admin account, admin dashboard, admin invitation flow, or admin API role for end users.
+- Sign-up creates an ordinary authenticated user. A user can create a store and becomes its tenant-scoped store owner; that authority applies only to the exact store they created and does not grant access to another user's store or to Vercel, Supabase, Stripe, Shopify, GitHub, or platform configuration.
+- The database migration `0008_demo_no_admin.sql` demotes every legacy admin/staff membership to customer, clears legacy staff assignments, removes team/staff projections, and adds a database CHECK constraint that permits only `owner` and `customer` membership values. The constraint also applies to service-role writes, so no application or webhook can create an admin/staff membership.
+- Store-owner capabilities are limited to managing that owner's own catalog, bookings, orders, Shopify connection and plan checkout. Payment state and subscription entitlements remain controlled by verified Stripe webhooks and server-side checks.
+- The Vercel project owner and provider account owners remain infrastructure control-plane principals. They are not application users and cannot be eliminated by application code; protect those external accounts with MFA, least-privilege team membership and restricted secret access. Never give end users Vercel or provider dashboard access.
 
 ## Arcjet
 
