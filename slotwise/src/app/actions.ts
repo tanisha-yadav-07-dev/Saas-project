@@ -155,7 +155,12 @@ export async function buy(fd: FormData) {
       success_url: `${SITE()}${here}`,
       cancel_url: `${SITE()}${here}`,
     })
-    await createAdmin().from('orders').update({ stripe_session_id: s.id }).eq('id', orderId)
+    const { data: saved, error: saveError } = await createAdmin().from('orders')
+      .update({ stripe_session_id: s.id }).eq('id', orderId).eq('user_id', user.id).eq('status', 'pending').select('id').maybeSingle()
+    if (saveError || !saved) {
+      await getStripe().checkout.sessions.expire(s.id).catch(() => undefined)
+      throw new Error('Could not safely bind checkout session to order')
+    }
     url = s.url
   } catch {
     await createAdmin().rpc('cancel_pending_order', { p_order: orderId }) // give the stock back
