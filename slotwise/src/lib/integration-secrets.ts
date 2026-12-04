@@ -3,6 +3,26 @@ import 'server-only'
 export type IntegrationMode = 'sandbox' | 'live'
 export type PaidPlan = 'pro' | 'enterprise'
 
+export function getSupabasePublicConfig() {
+  const mode = getIntegrationMode()
+  if (mode === 'sandbox') return {
+    url: process.env.NEXT_PUBLIC_SUPABASE_URL_SANDBOX ?? '',
+    publishableKey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY_SANDBOX ?? '',
+  }
+  if (mode === 'live') return {
+    url: process.env.NEXT_PUBLIC_SUPABASE_URL_LIVE ?? process.env.NEXT_PUBLIC_SUPABASE_URL ?? '',
+    publishableKey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY_LIVE ?? process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '',
+  }
+  return { url: '', publishableKey: '' }
+}
+
+export function getSupabaseSecretKey(): string {
+  const mode = getIntegrationMode()
+  if (mode === 'sandbox') return process.env.SUPABASE_SECRET_KEY_SANDBOX ?? ''
+  if (mode === 'live') return process.env.SUPABASE_SECRET_KEY_LIVE ?? process.env.SUPABASE_SECRET_KEY ?? ''
+  return ''
+}
+
 /**
  * Production must explicitly choose live; Preview must explicitly choose sandbox.
  * There is intentionally no fallback to legacy unsuffixed provider keys.
