@@ -158,3 +158,53 @@ footer{border-top:1px solid var(--line);padding:28px 0 90px;color:var(--mute);fo
 .store-cta{display:flex;align-items:center;justify-content:space-between;gap:24px;border:1px solid var(--line);border-radius:var(--r);padding:28px!important;background:var(--soft)}
 .store-cta h2{margin:8px 0}
 @media(max-width:560px){.store-cta{align-items:flex-start;flex-direction:column}}
+
+/* Slotwise marketing homepage — inherits the existing DM Sans and brand palette */
+.home-hero{position:relative;isolation:isolate;overflow:hidden;min-height:520px;display:flex;align-items:center;padding:74px 0 66px}
+.home-waves{position:absolute;z-index:-1;right:0;top:0;width:64%;height:100%;pointer-events:none;opacity:.9;mask-image:linear-gradient(90deg,transparent 0%,#000 28%,#000 100%)}
+.home-hero-copy{position:relative;max-width:720px}
+.home-hero h1{max-width:720px;font-size:clamp(44px,7vw,78px);line-height:1.02;letter-spacing:-.055em;margin:18px 0}
+.home-hero-sub{max-width:610px;color:var(--mute);font-size:18px;line-height:1.65}
+.home-hero-actions{margin-top:28px}
+.home-trust-note{margin-top:22px;color:var(--mute);font-size:13px}
+.home-marquee{overflow:hidden;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--soft)}
+.home-marquee-track{display:flex;align-items:center;gap:54px;width:max-content;padding:22px 0;animation:home-marquee 34s linear infinite;color:var(--mute);font-weight:600;font-size:16px}
+.home-marquee-track span{white-space:nowrap}
+@keyframes home-marquee{to{transform:translateX(-50%)}}
+.home-section{padding:76px 0;border-bottom:1px solid var(--line)}
+.home-section-heading{max-width:680px;margin-bottom:30px}
+.home-section-heading h2,.home-faq-intro h2{margin:12px 0 10px}
+.home-section-heading>p:last-child,.home-faq-intro>p:not(.eyebrow){color:var(--mute);max-width:620px}
+.home-section-heading.centered{text-align:center;margin-left:auto;margin-right:auto}
+.home-section-heading.centered>p:last-child{margin-left:auto;margin-right:auto}
+.home-practice-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.home-practice-card{border:1px solid var(--line);border-radius:var(--r);padding:26px;min-height:230px;background:#fff}
+.home-practice-card.lavender{background:#f5f2ff}.home-practice-card.peach{background:#fff5ef}.home-practice-card.blue{background:#f1f5ff}
+.home-practice-icon{display:grid;place-items:center;width:48px;height:48px;border-radius:15px;background:#fff;color:var(--brand);font-size:25px;margin-bottom:24px}
+.home-practice-card h3{font-size:20px;margin-bottom:8px}.home-practice-card p{color:var(--mute);font-size:14px}
+.home-reviews{overflow:hidden}
+.home-review-rows{display:grid;gap:14px;overflow:hidden;mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
+.home-review-track{display:flex;gap:14px;width:max-content;animation:home-review-scroll 72s linear infinite}
+.home-review-track.reverse{animation-direction:reverse;animation-duration:82s}
+.home-review-rows:hover .home-review-track{animation-play-state:paused}
+.home-review-card{width:330px;min-height:178px;flex:0 0 330px;border:1px solid var(--line);border-radius:16px;padding:20px;background:#fff;display:flex;flex-direction:column;justify-content:space-between;gap:20px}
+.home-review-card>p{font-size:14px;color:var(--ink)}
+.home-review-person{display:flex;align-items:center;gap:11px}
+.home-review-person>span{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:#0e1a3d;font-size:12px;font-weight:700}
+.home-review-person b,.home-review-person small{display:block}.home-review-person b{font-size:13px}.home-review-person small{font-size:11px;color:var(--mute)}
+@keyframes home-review-scroll{to{transform:translateX(-50%)}}
+.home-faq{display:grid;grid-template-columns:.85fr 1.4fr;gap:60px}
+.home-faq-intro>p:not(.eyebrow){margin:14px 0}
+.home-text-link{display:inline-flex;gap:8px;color:var(--brand);font-weight:700;font-size:14px;margin-top:10px}
+.home-faq-list details{border-bottom:1px solid var(--line)}
+.home-faq-list details:first-child{border-top:1px solid var(--line)}
+.home-faq-list summary{list-style:none;cursor:pointer;position:relative;padding:19px 36px 19px 0;font-weight:600;color:var(--ink)}
+.home-faq-list summary::-webkit-details-marker{display:none}
+.home-faq-list summary:after{content:"+";position:absolute;right:4px;top:14px;font-size:22px;color:var(--mute);transition:transform .2s}
+.home-faq-list details[open] summary:after{transform:rotate(45deg)}
+.home-faq-list details p{color:var(--mute);font-size:14px;padding:0 32px 18px 0}
+.home-sample-stores{margin-top:28px}
+.home-directory-action{margin-top:24px}
+@media(max-width:850px){.home-hero{min-height:480px}.home-waves{width:100%;opacity:.42}.home-practice-grid{grid-template-columns:1fr 1fr}.home-faq{grid-template-columns:1fr;gap:28px}}
+@media(max-width:560px){.home-hero{padding:58px 0 48px;min-height:470px}.home-hero h1{font-size:clamp(40px,12vw,58px)}.home-hero-sub{font-size:16px}.home-practice-grid{grid-template-columns:1fr}.home-section{padding:54px 0}.home-review-card{width:285px;flex-basis:285px}}
+@media(prefers-reduced-motion:reduce){.home-marquee-track,.home-review-track{animation:none}.home-waves{display:none}}
