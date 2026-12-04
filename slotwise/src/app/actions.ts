@@ -7,8 +7,8 @@ import { createAdmin, createClient, getStripe } from '@/lib/server'
 import { MOCK_STORES } from '@/lib/mock-stores'
 import { safeNext, toCents } from '@/lib/util'
 
-async function stripeQuota(sb: Awaited<ReturnType<typeof createClient>>, action: 'checkout' | 'refund') {
-  const { data, error } = await sb.rpc('consume_stripe_quota', { p_action: action })
+async function stripeQuota(userId: string, action: 'checkout' | 'refund') {
+  const { data, error } = await createAdmin().rpc('consume_stripe_quota', { p_user_id: userId, p_action: action })
   return !error && data === 'allowed'
 }
 
@@ -100,7 +100,7 @@ export async function buyMockProduct(fd: FormData) {
     return back(here, 'err', 'Demo checkout is not configured. Add the Slotwise Stripe test key and enable mock checkout.')
   }
 
-  if (!(await stripeQuota(sb, 'checkout'))) return back(here, 'err', 'Too many checkout attempts. Please wait and try again.')
+  if (!(await stripeQuota(user.id, 'checkout'))) return back(here, 'err', 'Too many checkout attempts. Please wait and try again.')
 
   try {
     const checkout = await getStripe().checkout.sessions.create({
@@ -248,7 +248,8 @@ export async function assignBooking(fd: FormData) {
 export async function setOrder(fd: FormData) {
   const p = z.object({ id: uuid, op: z.enum(['fulfill', 'refund']) }).safeParse(Object.fromEntries(fd))
   if (!p.success) return back(dash(fd), 'err', 'Invalid request.')
-  const { sb } = await session()
+  const { sb, user } = await session()
+  if (!user) return back(dash(fd), 'err', 'Please sign in again.')
   const { data: o } = await sb.from('orders').select('org_id, stripe_payment_intent, status').eq('id', p.data.id).maybeSingle()
   // Order status is finance-critical: only a verified owner/admin server action or Stripe webhook may change it.
   if (!o || !(await hasRole(sb, o.org_id, 'owner', 'admin'))) return back(dash(fd), 'err', 'You do not have permission for that.')
@@ -263,7 +264,7 @@ export async function setOrder(fd: FormData) {
   }
 
   if (!o.stripe_payment_intent || !['paid', 'fulfilled'].includes(o.status)) return back(dash(fd), 'err', 'Only paid orders can be refunded.')
-  if (!(await stripeQuota(sb, 'refund'))) return back(dash(fd), 'err', 'Too many refund attempts. Please wait and try again.')
+  if (!(await stripeQuota(user.id, 'refund'))) return back(dash(fd), 'err', 'Too many refund attempts. Please wait and try again.')
   try {
     await getStripe().refunds.create({ payment_intent: o.stripe_payment_intent }, { idempotencyKey: `refund-${p.data.id}` })
   } catch {
