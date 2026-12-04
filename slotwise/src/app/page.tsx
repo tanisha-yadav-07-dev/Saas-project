@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { createClient } from '@/lib/server'
-import { PLANS } from '@/lib/util'
+import { PLANS } from '@/lib/util'\nimport { MOCK_STORES } from '@/lib/mock-stores'
 import * as A from './actions'
 
 const LAYERS = [
@@ -65,20 +65,22 @@ export default async function Home() {
       </section>
 
       <section className="block" id="stores">
-        <div className="kicker">Live stores</div>
-        <h2>Shop or book something.</h2>
-        {stores?.length ? (
-          <div className="carousel">
-            {stores.map((s) => (
-              <Link href={`/store/${s.slug}`} className="card" key={s.slug}>
-                <div><span className="tag">{s.currency}</span><h3>{s.name}</h3></div>
-                <span className="mute">Visit store →</span>
-              </Link>
-            ))}
-          </div>
-        ) : (
-          <p className="empty">No stores yet. Be the first to open one.</p>
-        )}
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'end' }}>
+          <div><div className="kicker">Explore stores</div><h2>Seven storefront ideas. One place to start.</h2><p className="mute">A few examples of what you can build with slotwise.</p></div>
+          <Link href="/stores" className="btn ghost">View all stores</Link>
+        </div>
+        <div className="grid3">
+          {MOCK_STORES.map((store) => (
+            <article className="card store-card" key={store.slug}>
+              <div className="store-avatar" style={{ background: store.tint }} aria-hidden="true">{store.icon}</div>
+              <span className="tag">Sample · {store.category}</span>
+              <h3>{store.name}</h3>
+              <div className="mute small">{store.city}</div>
+              <p className="mute small" style={{ margin: '10px 0 0' }}>{store.description}</p>
+            </article>
+          ))}
+        </div>
+        <div style={{ marginTop: 20 }}><Link href="/dashboard" className="btn blue">Build your store</Link></div>
       </section>
 
       <section className="block" id="plans">
