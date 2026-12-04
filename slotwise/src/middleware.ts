@@ -1,4 +1,5 @@
 import { createServerClient } from '@supabase/ssr'
+import { protectIncoming } from '@/lib/arcjet'
 import { NextResponse, type NextRequest } from 'next/server'
 
 function applySecurityHeaders(response: NextResponse, contentSecurityPolicy: string) {
@@ -10,8 +11,33 @@ function applySecurityHeaders(response: NextResponse, contentSecurityPolicy: str
 // The middleware must live beside src/app so Next.js discovers it.
 // A per-request nonce authorizes Next.js hydration scripts without unsafe-inline.
 export async function middleware(request: NextRequest) {
+  // Arcjet is deliberately the first request-path security decision, before auth refresh or app logic.
+  const protection = await protectIncoming(request, 'app')
+  if (!protection.allowed) {
+    return NextResponse.json(
+      {
+        error: protection.code === 'rate_limited' ? 'Too many requests.' : 'Request could not be authorized.',
+        ...(request.nextUrl.pathname === '/api/integrations/status' ? { status: 'not_authorized_for_account', integrations: {} } : {}),
+      },
+      { status: protection.status, headers: { 'Cache-Control': 'no-store', 'Retry-After': protection.retryAfter ?? '60' } },
+    )
+  }
+
   const nonce = btoa(crypto.randomUUID())
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const mode = process.env.INTEGRATION_MODE ?? (process.env.NODE_ENV === 'production' ? undefined : 'sandbox')
+  const supabaseUrl = mode === 'sandbox'
+    ? process.env.NEXT_PUBLIC_SUPABASE_URL_SANDBOX
+    : mode === 'live'
+      ? (process.env.NEXT_PUBLIC_SUPABASE_URL_LIVE ?? process.env.NEXT_PUBLIC_SUPABASE_URL)
+      : process.env.NODE_ENV === 'production' ? undefined : process.env.NEXT_PUBLIC_SUPABASE_URL
+  const supabasePublishableKey = mode === 'sandbox'
+    ? process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY_SANDBOX
+    : mode === 'live'
+      ? (process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY_LIVE ?? process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY)
+      : process.env.NODE_ENV === 'production' ? undefined : process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+  if (!supabaseUrl || !supabasePublishableKey) {
+    return NextResponse.json({ error: 'Environment database is not configured.' }, { status: 503, headers: { 'Cache-Control': 'no-store' } })
+  }
   let supabaseOrigin = ''
   let supabaseWebSocketOrigin = ''
 
@@ -62,8 +88,8 @@ export async function middleware(request: NextRequest) {
   )
 
   const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    supabaseUrl,
+    supabasePublishableKey,
     {
       cookies: {
         getAll: () => request.cookies.getAll(),

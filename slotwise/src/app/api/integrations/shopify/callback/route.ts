@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createHmac } from 'node:crypto'
 import { createClient, createAdmin } from '@/lib/server'
 import { encryptShopifyToken, safeEqual, signShopifyState } from '@/lib/shopify-crypto'
+import { getShopifyApiKey, getShopifyApiSecret, getShopifyTokenEncryptionKey } from '@/lib/integration-secrets'
 
 export const runtime = 'nodejs'
 
@@ -19,13 +20,15 @@ const SHOP_PATTERN = /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/
 
 function validCallbackHmac(params: URLSearchParams) {
   const received = params.get('hmac')
-  if (!received || !process.env.SHOPIFY_API_SECRET) return false
+  let secret: string
+  try { secret = getShopifyApiSecret() } catch { return false }
+  if (!received) return false
   const message = [...params.entries()]
     .filter(([key]) => key !== 'hmac' && key !== 'signature')
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([key, value]) => `${key}=${value}`)
     .join('&')
-  const expected = createHmac('sha256', process.env.SHOPIFY_API_SECRET).update(message).digest('hex')
+  const expected = createHmac('sha256', secret).update(message).digest('hex')
   return safeEqual(received, expected)
 }
 
@@ -68,10 +71,11 @@ export async function GET(request: NextRequest) {
   const { data: membership } = await sb.from('org_members').select('role').eq('org_id', context.orgId).eq('user_id', user.id).maybeSingle()
   if (!membership || !['owner', 'admin'].includes(membership.role)) return fail(request, 'forbidden', context.orgSlug)
 
-  const apiKey = process.env.SHOPIFY_API_KEY
-  const apiSecret = process.env.SHOPIFY_API_SECRET
+  let apiKey = ''
+  let apiSecret = ''
+  try { apiKey = getShopifyApiKey(); apiSecret = getShopifyApiSecret(); getShopifyTokenEncryptionKey() } catch { /* fail closed below */ }
   const site = SITE()
-  if (!apiKey || !apiSecret || !site || !process.env.SHOPIFY_TOKEN_ENCRYPTION_KEY) {
+  if (!apiKey || !apiSecret || !site) {
     return fail(request, 'not_configured', context.orgSlug)
   }
 
