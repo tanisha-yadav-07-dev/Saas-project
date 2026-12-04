@@ -1,4 +1,4 @@
-import { createClient } from '@/lib/server'
+import { createAdmin, createClient } from '@/lib/server'
 
 export async function GET() {
   const sb = await createClient()
@@ -6,14 +6,15 @@ export async function GET() {
   if (!user) return new Response('unauthorized', { status: 401 })
 
   // Explicit user filters: store owners can also read other customers' rows through RLS, so never rely on RLS alone here.
+  const admin = createAdmin()
   const [profile, orders, bookings, member, saved, messages, sessions] = await Promise.all([
-    sb.from('profiles').select('*').eq('id', user.id),
-    sb.from('orders').select('*, order_items(*)').eq('user_id', user.id),
-    sb.from('bookings').select('*').eq('user_id', user.id),
-    sb.from('member_profiles').select('*').eq('user_id', user.id),
-    sb.from('saved_profiles').select('*').eq('user_id', user.id),
-    sb.from('profile_messages').select('*').eq('user_id', user.id),
-    sb.from('schedule_requests').select('*').eq('user_id', user.id),
+    admin.from('profiles').select('*').eq('id', user.id),
+    admin.from('orders').select('id,org_id,status,total_cents,currency,stripe_session_id,stripe_payment_intent,is_archived,created_at,order_items(id,product_id,quantity,unit_cents)').eq('user_id', user.id),
+    admin.from('bookings').select('*').eq('user_id', user.id),
+    admin.from('member_profiles').select('*').eq('user_id', user.id),
+    admin.from('saved_profiles').select('*').eq('user_id', user.id),
+    admin.from('profile_messages').select('*').eq('user_id', user.id),
+    admin.from('schedule_requests').select('*').eq('user_id', user.id),
   ])
   if ([profile, orders, bookings, member, saved, messages, sessions].some((r) => r.error)) return new Response('export failed', { status: 500 })
   const resume = member.data?.[0]?.resume_path
