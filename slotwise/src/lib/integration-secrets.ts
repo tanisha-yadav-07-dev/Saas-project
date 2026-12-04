@@ -108,8 +108,11 @@ export function integrationReadiness() {
     })
   const groqReady = mode !== null && valid(getGroqApiKey)
   const arcjetReady = mode !== null && !!getArcjetKey()
+  const supabaseConfig = getSupabasePublicConfig()
+  const supabaseReady = !!supabaseConfig.url && !!supabaseConfig.publishableKey && !!getSupabaseSecretKey()
   return {
     mode: mode ?? 'not_configured',
+    supabase: { configured: supabaseReady, secret: getSupabaseSecretKey() ? '••••••••' : '', scope: 'environment_project' },
     arcjet: { configured: arcjetReady, secret: arcjetReady ? '••••••••' : '', scope: 'environment' },
     stripe: {
       configured: stripeReady,
