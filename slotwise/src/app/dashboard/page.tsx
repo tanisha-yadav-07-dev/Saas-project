@@ -21,6 +21,7 @@ const shopifyMessages: Record<string, string> = {
   token_exchange_failed: 'Shopify did not approve the authorization code. Check the app URL and callback URL settings.',
   token_response_invalid: 'Shopify returned an incomplete token response.',
   save_failed: 'The Shopify connection could not be saved. This shop may already be connected to another Slotwise store.',
+  privacy_webhooks_failed: 'Shopify privacy webhook registration failed. The connection was not kept; check the app callback URL and privacy webhook permissions, then reconnect.',
 }
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ org?: string; shopify?: string }> }) {
