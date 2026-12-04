@@ -3,7 +3,7 @@
 ## Security contract
 
 - All provider credentials are read only in server-only modules. Never return a raw secret, token, webhook signing secret, connection string, or environment value to a client.
-- `/api/integrations/status?account=<organization UUID>` requires a verified Supabase session and an `owner` or `admin` membership in that exact organization. It returns only configured flags, fixed masks (`••••••••`), mode labels, Shopify shop domain, and approved scopes.
+- `/api/integrations/status?account=<organization UUID>` requires a verified Supabase session and an `owner` or `admin` membership in that exact organization. It returns only configured flags, fixed masks (`••••••••`), mode labels, Shopify shop domain/scopes and non-secret connection status, plus the tenant's billing plan/status. It never returns Stripe customer/subscription IDs or Shopify tokens.
 - Missing sessions, non-owner/admin members, malformed account IDs, Arcjet denials, and suspicious traffic receive no tenant integration metadata. The response uses `not_authorized_for_account` to avoid account enumeration.
 - Status responses are private and non-cacheable.
 - Preview never falls back to unsuffixed production Supabase or provider credentials.
