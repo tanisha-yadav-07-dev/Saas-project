@@ -57,7 +57,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const { data: sub } = await sb.from('subscriptions').select('plan,status').eq('org_id', org.id).single()
   const readOnly = sub?.status !== 'active'
   const d = isStoreOwner ? await loadStoreWorkspace(sb, org.id) : null
-  const staff = role === 'staff' ? await loadStaff(sb, org.id) : null
   const { data: shopifyConnection } = isStoreOwner
     ? await createAdmin().from('shopify_connections').select('shop_domain,granted_scopes').eq('org_id', org.id).maybeSingle()
     : { data: null }
@@ -67,7 +66,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   return (
     <main className="wrap dash">
       <div className="row">
-        <div><div className="kicker">{role} · {PLANS[(sub?.plan ?? 'starter') as keyof typeof PLANS].label}</div><h2 style={{ margin: '8px 0 0' }}>{org.name}</h2></div>
+        <div><div className="kicker">{role === 'owner' ? 'Store owner' : 'Customer'} · {PLANS[(sub?.plan ?? 'starter') as keyof typeof PLANS].label}</div><h2 style={{ margin: '8px 0 0' }}>{org.name}</h2></div>
         <span className="spacer" />
         {mem!.length > 1 && <form className="row"><select name="org" defaultValue={org.slug}>{mem!.map((x: any) => {
           const organization = Array.isArray(x.organizations) ? x.organizations[0] : x.organizations
@@ -126,8 +125,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             <div className="scroll"><table><thead><tr><th>When</th><th>Service</th><th>Customer</th><th>Status</th><th>Assign</th><th /></tr></thead><tbody>
               {d.bookings.map((b: any) => (
                 <tr key={b.id}><td><LocalTime iso={b.start_time} /></td><td>{b.resources?.name}</td><td>{b.customer_name}</td><td><Pill s={b.status} /></td>
-                  <td><form action={A.assignBooking} className="row"><input type="hidden" name="slug" value={org.slug} /><input type="hidden" name="id" value={b.id} />
-                    <select name="staff" defaultValue={b.assigned_to ?? ''}><option value="">Unassigned</option>{d.team.filter((t: any) => t.role !== 'customer').map((t: any) => <option key={t.user_id} value={t.user_id}>{t.email}</option>)}</select><button className="btn sm ghost">Save</button></form></td>
+                  
                   <td><form action={A.setBooking} className="row"><input type="hidden" name="slug" value={org.slug} /><input type="hidden" name="id" value={b.id} />
                     {b.status === 'pending' && <button name="status" value="confirmed" className="btn sm blue">Approve</button>}
                     {b.status !== 'canceled' && <button name="status" value="canceled" className="btn sm ghost">Cancel</button>}</form></td></tr>
@@ -155,39 +153,20 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </>
       )}
 
-      {staff && (
-        <>
-          <div className="panel"><h3>My assigned bookings</h3>
-            <div className="scroll"><table><thead><tr><th>When</th><th>Customer</th><th>Status</th></tr></thead><tbody>
-              {staff.bookings.map((b: any) => <tr key={b.id}><td><LocalTime iso={b.start_time} /></td><td>{b.customer_name}</td><td><Pill s={b.status} /></td></tr>)}</tbody></table></div></div>
-          <div className="panel"><h3>Order fulfilment</h3>
-            <div className="scroll"><table><thead><tr><th>Placed</th><th>Items</th><th>Status</th></tr></thead><tbody>
-              {staff.orders.map((o: any) => <tr key={o.id}><td><LocalTime iso={o.created_at} /></td><td>{o.item_count}</td><td><Pill s={o.status} /></td></tr>)}</tbody></table></div></div>
-        </>
-      )}
     </main>
   )
 }
 
 async function loadStoreWorkspace(sb: SB, org: string) {
-  const [stats, products, resources, bookings, orders, team] = await Promise.all([
+  const [stats, products, resources, bookings, orders] = await Promise.all([
     sb.rpc('revenue_summary', { p_org: org }).single(),
     sb.from('products').select('*').eq('org_id', org).eq('is_archived', false).order('created_at', { ascending: false }),
     sb.from('resources').select('*').eq('org_id', org).eq('is_archived', false).order('created_at', { ascending: false }),
     sb.from('bookings').select('*, resources(name)').eq('org_id', org).order('start_time', { ascending: false }).limit(50),
     sb.rpc('store_orders', { p_org: org }),
-    Promise.resolve({ data: [] }),
   ])
   return {
     stats: stats.data as { revenue_cents: number; orders_paid: number; bookings_active: number } | null,
     products: products.data ?? [], resources: resources.data ?? [], bookings: bookings.data ?? [], orders: orders.data ?? [],
   }
-}
-
-async function loadStaff(sb: SB, org: string) {
-  const [bookings, orders] = await Promise.all([
-    sb.from('assigned_bookings').select('*').eq('org_id', org).order('start_time'),
-    sb.from('order_fulfillment').select('*').eq('org_id', org).order('created_at', { ascending: false }).limit(50),
-  ])
-  return { bookings: bookings.data ?? [], orders: orders.data ?? [] }
 }
