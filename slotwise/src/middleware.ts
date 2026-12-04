@@ -5,6 +5,10 @@ import { NextResponse, type NextRequest } from 'next/server'
 function applySecurityHeaders(response: NextResponse, contentSecurityPolicy: string) {
   response.headers.set('Content-Security-Policy', contentSecurityPolicy)
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin')
+  response.headers.set('X-Content-Type-Options', 'nosniff')
+  response.headers.set('X-Frame-Options', 'DENY')
+  response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+  if (process.env.NODE_ENV === 'production') response.headers.set('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload')
   return response
 }
 
@@ -12,7 +16,7 @@ function applySecurityHeaders(response: NextResponse, contentSecurityPolicy: str
 // A per-request nonce authorizes Next.js hydration scripts without unsafe-inline.
 export async function middleware(request: NextRequest) {
   // Arcjet is deliberately the first request-path security decision, before auth refresh or app logic.
-  const protection = await protectIncoming(request, 'app')
+  const protection = await protectIncoming(request, request.nextUrl.pathname === '/login' ? 'auth' : 'app')
   if (!protection.allowed) {
     return NextResponse.json(
       {
@@ -64,12 +68,12 @@ export async function middleware(request: NextRequest) {
 
   const contentSecurityPolicy = [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${analyticsOrigin}`,
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://challenges.cloudflare.com${analyticsOrigin}`,
     "script-src-attr 'none'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
-    `connect-src 'self' ${supabaseOrigin} ${supabaseWebSocketOrigin} https://api.stripe.com`,
+    `connect-src 'self' ${supabaseOrigin} ${supabaseWebSocketOrigin} https://api.stripe.com https://challenges.cloudflare.com`,
     "frame-src 'self' https://checkout.stripe.com https://js.stripe.com",
     "object-src 'none'",
     "base-uri 'self'",
