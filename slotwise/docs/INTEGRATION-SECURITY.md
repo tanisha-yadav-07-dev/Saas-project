@@ -40,6 +40,8 @@ Set the following variables separately for Preview and Production. Do not copy l
 
 The existing unsuffixed Supabase variables are accepted only as a temporary Production/Live fallback. They are never read in Preview. Remove the fallback after the Live-suffixed values have been populated and verified.
 
+The existing unsuffixed `STRIPE_SECRET_KEY` and `GROQ_API_KEY` variables are deliberately ignored by the new code. Keep them only until the old production deployment is retired; after the coordinated cutover and validation, rotate/revoke them and remove the legacy variables. Do not copy those same keys into both environment modes.
+
 Generate each Shopify encryption key independently using `openssl rand -base64 32`. Keep the keys in a password manager or secret manager, not in Git.
 
 Arcjet's cloud prompt-injection detector is intentionally not enabled in this rollout: that feature sends the prompt text to Arcjet for analysis. Mimi keeps its existing server-side system policy and deterministic blocked-pattern checks, while the added sensitive-information detector runs locally. Enable cloud prompt analysis only after explicitly approving that prompt-text data flow.
