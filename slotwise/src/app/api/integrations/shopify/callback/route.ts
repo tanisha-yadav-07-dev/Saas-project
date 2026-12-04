@@ -58,7 +58,7 @@ export async function GET(request: NextRequest) {
   } catch {
     return fail(request, 'state_failed')
   }
-  if (!context.orgId || !context.userId || !context.orgSlug || !context.nonce || context.expiresAt < Date.now()) {
+  if (!context.orgId || !context.userId || !context.orgSlug || !context.nonce || context.expiresAt < Date.now() || context.shop !== shop) {
     return fail(request, 'state_expired', context.orgSlug)
   }
 
@@ -124,5 +124,7 @@ export async function GET(request: NextRequest) {
     })
   } catch { /* Connection is saved; webhook can be configured after credentials/setup are corrected. */ }
 
-  return fail(request, 'connected', context.orgSlug)
+  const success = NextResponse.redirect(new URL(`/dashboard?org=${encodeURIComponent(context.orgSlug)}&shopify=connected`, site))
+  success.cookies.delete('slotwise_shopify_oauth')
+  return success
 }
