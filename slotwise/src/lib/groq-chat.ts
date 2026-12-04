@@ -3,7 +3,7 @@ import { createHmac } from 'node:crypto'
 import { z } from 'zod'
 import { createAdmin, createClient } from '@/lib/server'
 import { getGroqApiKey } from '@/lib/integration-secrets'
-import { protectAccountRequest } from '@/lib/arcjet'
+import { protectMimiRequest } from '@/lib/arcjet'
 
 export const runtime = 'nodejs'
 
@@ -65,6 +65,8 @@ const jsonError = (error: string, status: number, headers?: HeadersInit) =>
   Response.json({ error }, { status, headers })
 
 export async function handleGroqChat(req: Request) {
+  // Clone before consuming the body so Arcjet can inspect it independently.
+  const arcjetRequest = req.clone()
   // Keep the request body small even if a caller bypasses the frontend's limits.
   const rawBody = await req.text().catch(() => '')
   if (!rawBody || rawBody.length > 12_000) return jsonError('Invalid request.', 400)
@@ -90,8 +92,11 @@ export async function handleGroqChat(req: Request) {
   const sb = await createClient()
   const { data: { user } } = await sb.auth.getUser()
   if (!user) return jsonError('Sign in to chat with Mimi.', 401)
-  const burst = await protectAccountRequest(req, user.id)
-  if (!burst.allowed) return jsonError('Please slow down and try again later.', burst.status, { 'Retry-After': burst.retryAfter ?? '60' })
+  const burst = await protectMimiRequest(arcjetRequest, user.id)
+  if (!burst.allowed) {
+    if (burst.code === 'sensitive_info') return jsonError('Please remove email addresses, phone numbers, IP addresses and payment-card details before sending.', 400)
+    return jsonError('Please slow down and try again later.', burst.status, { 'Retry-After': burst.retryAfter ?? '60' })
+  }
 
   let messages: Array<{ role: 'user' | 'assistant'; content: string }>
   let systemPrompt = SYSTEM_PROMPT
