@@ -223,16 +223,27 @@ export async function upgrade(fd: FormData) {
   const { sb, user } = await session()
   if (!user || !(await hasRole(sb, p.data.org_id, 'owner'))) return back(dash(fd), 'err', 'Only owners manage billing.')
   const price = p.data.plan === 'pro' ? process.env.STRIPE_PRICE_PRO : process.env.STRIPE_PRICE_ENTERPRISE
-  if (!price) return back(dash(fd), 'err', 'That plan is not configured yet.')
-  const { data: sub } = await sb.from('subscriptions').select('stripe_customer_id').eq('org_id', p.data.org_id).single()
-  const s = await getStripe().checkout.sessions.create({
-    mode: 'subscription',
-    line_items: [{ price, quantity: 1 }],
-    customer: sub?.stripe_customer_id ?? undefined,
-    customer_email: sub?.stripe_customer_id ? undefined : user.email,
-    subscription_data: { metadata: { org_id: p.data.org_id } }, // the webhook finds the store through this
-    success_url: `${SITE()}${dash(fd)}`,
-    cancel_url: `${SITE()}${dash(fd)}`,
-  })
-  redirect(s.url!)
+  // Keep checkout in test mode until the full billing + webhook configuration is verified.
+  if (!price || !process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_') || !process.env.STRIPE_WEBHOOK_SECRET || !process.env.SITE_URL) {
+    return back(dash(fd), 'err', 'Test billing is not fully configured yet. Please try again later.')
+  }
+
+  let checkoutUrl: string | null = null
+  try {
+    const { data: sub } = await sb.from('subscriptions').select('stripe_customer_id').eq('org_id', p.data.org_id).maybeSingle()
+    const checkout = await getStripe().checkout.sessions.create({
+      mode: 'subscription',
+      line_items: [{ price, quantity: 1 }],
+      customer: sub?.stripe_customer_id ?? undefined,
+      customer_email: sub?.stripe_customer_id ? undefined : user.email,
+      subscription_data: { metadata: { org_id: p.data.org_id } }, // the webhook finds the store through this
+      success_url: `${SITE()}${dash(fd)}`,
+      cancel_url: `${SITE()}${dash(fd)}`,
+    })
+    checkoutUrl = checkout.url
+  } catch {
+    return back(dash(fd), 'err', 'Secure checkout could not be started. Please try again later.')
+  }
+  if (!checkoutUrl) return back(dash(fd), 'err', 'Secure checkout could not be started. Please try again later.')
+  redirect(checkoutUrl)
 }
