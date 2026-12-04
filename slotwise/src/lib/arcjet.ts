@@ -1,13 +1,18 @@
 import 'server-only'
 import arcjet, { detectBot, fixedWindow, shield } from '@arcjet/next'
-import { getArcjetKey } from '@/lib/integration-secrets'
 
 type ProtectionProfile = 'app' | 'webhook'
 type ProtectionResult =
   | { allowed: true }
   | { allowed: false; status: 403 | 429 | 503; code: 'not_authorized' | 'rate_limited' | 'security_unavailable'; retryAfter?: string }
 
-const key = getArcjetKey()
+const mode = process.env.INTEGRATION_MODE
+// Direct environment references are required by Next's Edge middleware bundler.
+const key = mode === 'sandbox'
+  ? process.env.ARCJET_KEY_SANDBOX
+  : mode === 'live'
+    ? process.env.ARCJET_KEY_LIVE
+    : undefined
 const appProtection = key
   ? arcjet({
       key,
