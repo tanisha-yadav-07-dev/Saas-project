@@ -1,0 +1,79 @@
+# Integration secret isolation and Arcjet rollout
+
+## Security contract
+
+- All provider credentials are read only in server-only modules. Never return a raw secret, token, webhook signing secret, connection string, or environment value to a client.
+- `/api/integrations/status?account=<organization UUID>` requires a verified Supabase session and an `owner` or `admin` membership in that exact organization. It returns only configured flags, fixed masks (`••••••••`), mode labels, Shopify shop domain, and approved scopes.
+- Missing sessions, non-owner/admin members, malformed account IDs, Arcjet denials, and suspicious traffic receive no tenant integration metadata. The response uses `not_authorized_for_account` to avoid account enumeration.
+- Status responses are private and non-cacheable.
+- Preview never falls back to unsuffixed production Supabase or provider credentials.
+
+## Arcjet
+
+Create two separate Arcjet sites in the Arcjet Console:
+
+1. A Preview/Sandbox site key stored as `ARCJET_KEY_SANDBOX`.
+2. A Production site key stored as `ARCJET_KEY_LIVE`.
+
+Arcjet runs before Supabase session refresh in Next middleware. It applies Shield, bot detection, and a per-IP 180 requests / 60 seconds limit. Verified search engines and uptime monitors are allowlisted; other detected bots are denied. Stripe and Shopify webhook routes use a separate Arcjet profile with Shield and a 90 requests / 60 seconds IP limit, but no browser-bot rule because providers deliver signed webhook requests.
+
+The tenant integration-status endpoint adds a second 30 requests / 60 seconds account limit after the signed-in owner/admin and tenant membership have been verified.
+
+Production and Preview fail closed with HTTP 503 if the appropriate Arcjet key is missing or Arcjet cannot make a decision. Do not deploy until both environment-specific keys are configured.
+
+## Vercel environment mapping
+
+The project now has:
+
+- `INTEGRATION_MODE=sandbox` for Preview.
+- `INTEGRATION_MODE=live` for Production.
+
+Set the following variables separately for Preview and Production. Do not copy live credentials into Preview.
+
+| Variable family | Preview | Production |
+|---|---|---|
+| Arcjet | `ARCJET_KEY_SANDBOX` | `ARCJET_KEY_LIVE` |
+| Supabase | `NEXT_PUBLIC_SUPABASE_URL_SANDBOX`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY_SANDBOX`, `SUPABASE_SECRET_KEY_SANDBOX` | `NEXT_PUBLIC_SUPABASE_URL_LIVE`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY_LIVE`, `SUPABASE_SECRET_KEY_LIVE` |
+| Stripe | `STRIPE_SECRET_KEY_SANDBOX`, `STRIPE_WEBHOOK_SECRET_SANDBOX`, `STRIPE_PRICE_PRO_SANDBOX`, `STRIPE_PRICE_ENTERPRISE_SANDBOX` | `STRIPE_SECRET_KEY_LIVE`, `STRIPE_WEBHOOK_SECRET_LIVE`, `STRIPE_PRICE_PRO_LIVE`, `STRIPE_PRICE_ENTERPRISE_LIVE` |
+| Shopify | `SHOPIFY_API_KEY_SANDBOX`, `SHOPIFY_API_SECRET_SANDBOX`, `SHOPIFY_TOKEN_ENCRYPTION_KEY_SANDBOX` | `SHOPIFY_API_KEY_LIVE`, `SHOPIFY_API_SECRET_LIVE`, `SHOPIFY_TOKEN_ENCRYPTION_KEY_LIVE` |
+| Groq | `GROQ_API_KEY_SANDBOX` | `GROQ_API_KEY_LIVE` |
+
+The existing unsuffixed Supabase variables are accepted only as a temporary Production/Live fallback. They are never read in Preview. Remove the fallback after the Live-suffixed values have been populated and verified.
+
+Generate each Shopify encryption key independently using `openssl rand -base64 32`. Keep the keys in a password manager or secret manager, not in Git.
+
+## Provider blast-radius controls
+
+### Stripe
+- Use a separate Stripe test account/key and live account/key.
+- Prefer restricted API keys (`rk_test_` / `rk_live_`) over standard secret keys.
+- Grant only the endpoint permissions needed by the current code paths: Checkout Sessions create/retrieve/expire, Payment Intents read, Refunds create, Subscriptions read/write, Customers read/write where Checkout creates a customer, and Prices read.
+- Use a distinct webhook signing secret for each mode and endpoint.
+- Keep the demo storefront behind `STRIPE_MOCK_CHECKOUT_ENABLED=true` and ensure it is only enabled in Preview/Sandbox.
+
+### Shopify
+- Create a separate Shopify development app for Preview and production app for Live.
+- Use separate OAuth client credentials and independent token-encryption keys.
+- Keep OAuth scopes read-only and only add a scope when a feature requires it.
+- Never share encrypted token rows between sandbox and production databases.
+
+### Groq
+- Use separate Groq projects/keys. Set the Sandbox key's provider-side spend/rate limits as low as the provider permits.
+- The app also caps individual prompts/history, response tokens and account/IP request rates. These application limits complement, but do not replace, provider-side spend controls.
+
+### Supabase
+- Create a separate Supabase project for Preview. Do not point Preview to the Production project.
+- Apply reviewed migrations to the Preview project first, test there, then apply them to Production during a coordinated release.
+- The application refuses to fall back to Production Supabase URL/publishable/service keys in Preview.
+
+## Secret rotation and incident response
+
+1. Create a replacement key in the provider console with the same or narrower permissions.
+2. Add it to the correct Vercel target only; never paste it into chat, GitHub, issue comments, or logs.
+3. Redeploy that target and verify its integration status endpoint reports configured without exposing the value.
+4. Revoke the old key after successful verification.
+5. If a secret is suspected exposed, revoke it immediately; do not rely on masking or redeployment alone.
+
+## Current rollout blocker
+
+The repository code and Vercel mode selectors do not create provider credentials. Before the Preview app can be used, create a separate Supabase Sandbox project and configure its three sandbox variables, plus the Arcjet Sandbox key and sandbox provider keys. Before Production is redeployed with this code, add the Arcjet Live key and the new Live Stripe/Groq credentials; the existing unsuffixed Stripe/Groq keys are deliberately not used as a fallback.
