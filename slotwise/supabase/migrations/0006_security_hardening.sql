@@ -3,11 +3,8 @@ begin;
 
 -- New public-schema objects must not become executable/readable by API roles by default.
 alter default privileges for role postgres in schema public revoke execute on functions from public, anon, authenticated;
-alter default privileges for role supabase_admin in schema public revoke execute on functions from public, anon, authenticated;
 alter default privileges for role postgres in schema public revoke all on tables from anon, authenticated;
-alter default privileges for role supabase_admin in schema public revoke all on tables from anon, authenticated;
 alter default privileges for role postgres in schema public revoke all on sequences from anon, authenticated;
-alter default privileges for role supabase_admin in schema public revoke all on sequences from anon, authenticated;
 
 -- Revoke historical blanket EXECUTE grants; re-grant only the application RPCs below.
 revoke execute on all functions in schema public from public, anon, authenticated;
