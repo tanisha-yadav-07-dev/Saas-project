@@ -79,8 +79,11 @@ export async function handleGroqChat(req: Request) {
   if (!parsed.success && !legacy?.success) return jsonError('Please send a message of up to 500 characters.', 400)
 
   const origin = req.headers.get('origin')
-  const expectedOrigin = process.env.SITE_URL ? new URL(process.env.SITE_URL).origin : new URL(req.url).origin
-  if (!origin || origin !== expectedOrigin) return jsonError('Request origin could not be verified.', 403)
+  const allowedOrigins = new Set<string>()
+  if (process.env.SITE_URL) allowedOrigins.add(new URL(process.env.SITE_URL).origin)
+  if (process.env.VERCEL_URL) allowedOrigins.add(`https://${process.env.VERCEL_URL}`)
+  if (process.env.NODE_ENV !== 'production') allowedOrigins.add(new URL(req.url).origin)
+  if (!origin || !allowedOrigins.has(origin)) return jsonError('Request origin could not be verified.', 403)
 
   const sb = await createClient()
   const { data: { user } } = await sb.auth.getUser()
