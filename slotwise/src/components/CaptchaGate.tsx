@@ -83,7 +83,7 @@ export default function CaptchaGate({ siteKey, next }: { siteKey: string; next: 
         <div ref={container} aria-label="Cloudflare human verification" />
         <p className="small" role="status" aria-live="polite">{message}</p>
         {busy && <p className="small mute">Please wait…</p>}
-        <a className="view" href="/login">Use another account</a>
+        <a className="view" href="/auth/signout">Use another account</a>
       </div>
     </section>
   )
