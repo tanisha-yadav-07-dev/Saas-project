@@ -121,7 +121,7 @@ export async function handleGroqChat(req: Request) {
   })
   if (quotaError) return jsonError('Chat is temporarily unavailable. Please try again shortly.', 503)
   if (quota === 'user_hour_limit') {
-    return jsonError('You have reached the hourly chat limit (15 messages). Please try again later.', 429, { 'Retry-After': '3600' })
+    return jsonError('You have reached the hourly chat limit (5 messages). Please try again later.', 429, { 'Retry-After': '3600' })
   }
   if (quota === 'user_daily_limit') {
     return jsonError('You have reached the daily chat limit (10 messages). Please try again tomorrow.', 429, { 'Retry-After': '3600' })
