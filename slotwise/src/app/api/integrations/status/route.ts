@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { protectAccountRequest } from '@/lib/arcjet'
 import { readAccountIntegrationStatus } from '@/lib/integration-vault'
 
 export const runtime = 'nodejs'
@@ -16,11 +15,8 @@ export async function GET(request: NextRequest) {
   const accountId = request.nextUrl.searchParams.get('account')
   if (!accountId) return denied(403)
 
-  const result = await readAccountIntegrationStatus(accountId)
+  const result = await readAccountIntegrationStatus(accountId, request)
   if (!result.ok) return denied(result.status)
-
-  const rate = await protectAccountRequest(request, result.role + ':' + result.accountId)
-  if (!rate.allowed) return denied(rate.status)
 
   return NextResponse.json({
     status: 'authorized',
