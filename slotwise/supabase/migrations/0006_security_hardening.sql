@@ -1,7 +1,8 @@
 -- Security hardening: least-privilege RPCs, invoker views, bounded booking/inventory flows.
 begin;
 
--- New public-schema objects must not become executable/readable by API roles by default.
+-- New functions created by the migration owner must not inherit PostgreSQL's global PUBLIC EXECUTE default.
+alter default privileges for role postgres revoke execute on functions from public, anon, authenticated;
 alter default privileges for role postgres in schema public revoke execute on functions from public, anon, authenticated;
 alter default privileges for role postgres in schema public revoke all on tables from anon, authenticated;
 alter default privileges for role postgres in schema public revoke all on sequences from anon, authenticated;
@@ -469,6 +470,9 @@ revoke select on public.subscriptions from anon, authenticated;
 grant select (org_id, plan, status) on public.subscriptions to authenticated;
 
 grant select on public.assigned_bookings, public.team, public.order_fulfillment to authenticated;
+
+-- Revoke PostgreSQL's implicit PUBLIC EXECUTE from functions created earlier in this migration too.
+revoke execute on all functions in schema public from public, anon, authenticated;
 
 -- Explicit function allowlist for API roles. Trigger functions are not directly callable by API users.
 grant execute on function public.org_role_of(uuid) to authenticated;
