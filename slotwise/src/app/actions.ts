@@ -301,7 +301,7 @@ export async function upgrade(fd: FormData) {
     return back(dash(fd), 'err', 'Test billing is not fully configured yet. Please try again later.')
   }
 
-  if (!(await stripeQuota(sb, 'checkout'))) return back(dash(fd), 'err', 'Too many checkout attempts. Please wait and try again.')
+  if (!(await stripeQuota(user.id, 'checkout'))) return back(dash(fd), 'err', 'Too many checkout attempts. Please wait and try again.')
 
   let checkoutUrl: string | null = null
   try {
