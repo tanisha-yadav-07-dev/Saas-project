@@ -140,6 +140,12 @@ export async function buy(fd: FormData) {
   const { sb, user } = await session()
   if (!user) return back(`/login?next=${encodeURIComponent(here)}`, 'err', 'Sign in to check out.')
 
+  // Do not accept a payment unless a test-mode key and matching webhook endpoint are configured.
+  if (!/^(sk|rk)_test_/.test(process.env.STRIPE_SECRET_KEY ?? '') ||
+      !process.env.STRIPE_WEBHOOK_SECRET?.startsWith('whsec_') ||
+      !process.env.SITE_URL) {
+    return back(here, 'err', 'Test checkout is not fully configured. Please try again later.')
+  }
   if (!(await stripeQuota(user.id, 'checkout'))) return back(here, 'err', 'Too many checkout attempts. Please wait and try again.')
 
   // Stock is reserved and the price is read inside one DB transaction.
