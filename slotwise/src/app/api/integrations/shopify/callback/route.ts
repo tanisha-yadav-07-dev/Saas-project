@@ -5,7 +5,7 @@ import { encryptShopifyToken, safeEqual, signShopifyState } from '@/lib/shopify-
 
 export const runtime = 'nodejs'
 
-type OAuthState = { orgId: string; orgSlug: string; userId: string; expiresAt: number; nonce: string }
+type OAuthState = { orgId: string; orgSlug: string; userId: string; shop: string; expiresAt: number; nonce: string }
 type TokenResponse = {
   access_token?: string
   refresh_token?: string
