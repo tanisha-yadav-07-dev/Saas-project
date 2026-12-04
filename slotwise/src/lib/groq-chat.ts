@@ -2,7 +2,7 @@ import 'server-only'
 import { createHmac } from 'node:crypto'
 import { z } from 'zod'
 import { createAdmin, createClient } from '@/lib/server'
-import { getGroqApiKey } from '@/lib/integration-secrets'
+import { getGroqApiKey, getMimiRateLimitSecret } from '@/lib/integration-secrets'
 import { protectMimiRequest } from '@/lib/arcjet-mimi'
 
 export const runtime = 'nodejs'
@@ -121,7 +121,7 @@ export async function handleGroqChat(req: Request) {
   // Hash the trusted edge IP with a server secret; never persist the raw address.
   const forwarded = req.headers.get('x-vercel-forwarded-for') ?? req.headers.get('x-forwarded-for') ?? ''
   const ip = forwarded.split(',')[0]?.trim() || 'unknown'
-  const rateSecret = process.env.MIMI_RATE_LIMIT_SECRET || process.env.SUPABASE_SECRET_KEY
+  const rateSecret = getMimiRateLimitSecret()
   if (!rateSecret) return jsonError('Chat is temporarily unavailable. Please try again shortly.', 503)
   const ipHash = createHmac('sha256', rateSecret).update(ip).digest('hex')
 
