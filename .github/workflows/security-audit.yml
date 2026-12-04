@@ -2,9 +2,9 @@ name: Security audit
 
 on:
   push:
-    branches: [main]
+    branches: [main, security/arcjet-secret-vault]
   pull_request:
-    branches: [main]
+    branches: [main, security/hardening-2026-12]
 
 permissions:
   contents: read
