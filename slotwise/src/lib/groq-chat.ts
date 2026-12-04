@@ -109,7 +109,7 @@ export async function handleGroqChat(req: Request) {
   if (!key) return jsonError('Chat is not configured yet. Add the Groq API key on the server.', 503)
 
   // Hash the Vercel edge IP; never persist the raw network address.
-  const forwarded = req.headers.get('x-vercel-forwarded-for') ?? req.headers.get('x-forwarded-for') ?? ''
+  const forwarded = req.headers.get('x-vercel-forwarded-for') ?? (process.env.NODE_ENV === 'production' ? '' : req.headers.get('x-forwarded-for') ?? '')
   const ip = forwarded.split(',')[0]?.trim()
   const rateSecret = process.env.MIMI_RATE_LIMIT_SECRET || process.env.SUPABASE_SECRET_KEY
   if (!ip || !rateSecret) return jsonError('Chat is temporarily unavailable. Please try again shortly.', 503)
