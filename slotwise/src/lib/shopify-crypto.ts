@@ -1,5 +1,5 @@
 import 'server-only'
-import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 
 function secret() {
   const value = process.env.SHOPIFY_TOKEN_ENCRYPTION_KEY
@@ -40,4 +40,29 @@ export function signShopifyState(payload: string) {
   const key = process.env.SHOPIFY_API_SECRET
   if (!key) throw new Error('SHOPIFY_API_SECRET is not configured')
   return createHmac('sha256', key).update(payload).digest('base64url')
+}
+
+/** Exact allowlist: a demo install must never accept an arbitrary merchant domain. */
+export function isAllowedShopDomain(shop: string) {
+  const allowed = (process.env.SHOPIFY_ALLOWED_SHOPS ?? '')
+    .split(',')
+    .map((value) => value.trim().toLowerCase())
+    .filter(Boolean)
+  return allowed.length > 0 && allowed.includes(shop.toLowerCase())
+}
+
+export function allowedShopifyScopes() {
+  const allowedScopes = new Set(['read_products', 'read_orders', 'read_inventory'])
+  const scopes = (process.env.SHOPIFY_SCOPES ?? 'read_products')
+    .split(',')
+    .map((scope) => scope.trim())
+    .filter(Boolean)
+  if (!scopes.length || scopes.some((scope) => !allowedScopes.has(scope))) {
+    throw new Error('Shopify scopes must be explicitly approved read-only scopes')
+  }
+  return scopes
+}
+
+export function hashShopifyNonce(nonce: string) {
+  return createHash('sha256').update(nonce).digest('hex')
 }

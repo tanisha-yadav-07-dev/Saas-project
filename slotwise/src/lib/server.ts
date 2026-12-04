@@ -27,4 +27,11 @@ export function createAdmin() {
   })
 }
 
-export const getStripe = () => new Stripe(process.env.STRIPE_SECRET_KEY!)
+/** This demo is test-only: live-mode credentials are rejected on every server path. */
+export function getStripe() {
+  const key = process.env.STRIPE_SECRET_KEY
+  if (!key || !/^(sk|rk)_test_/.test(key)) {
+    throw new Error('Stripe is disabled unless a test-mode API key is configured')
+  }
+  return new Stripe(key)
+}

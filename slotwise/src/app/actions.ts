@@ -7,6 +7,11 @@ import { createAdmin, createClient, getStripe } from '@/lib/server'
 import { MOCK_STORES } from '@/lib/mock-stores'
 import { safeNext, toCents } from '@/lib/util'
 
+async function stripeQuota(userId: string, action: 'checkout' | 'refund') {
+  const { data, error } = await createAdmin().rpc('consume_stripe_quota', { p_user_id: userId, p_action: action })
+  return !error && data === 'allowed'
+}
+
 const SITE = () => process.env.SITE_URL ?? 'http://localhost:3000'
 const uuid = z.string().uuid()
 
@@ -90,10 +95,12 @@ export async function buyMockProduct(fd: FormData) {
   // Demo storefronts are deliberately locked to the Slotwise platform's Stripe TEST account.
   // Never create a sample-store Checkout Session using a live-mode secret.
   if (process.env.STRIPE_MOCK_CHECKOUT_ENABLED !== 'true' ||
-      !process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_') ||
+      !/^(sk|rk)_test_/.test(process.env.STRIPE_SECRET_KEY ?? '') ||
       !process.env.SITE_URL) {
     return back(here, 'err', 'Demo checkout is not configured. Add the Slotwise Stripe test key and enable mock checkout.')
   }
+
+  if (!(await stripeQuota(user.id, 'checkout'))) return back(here, 'err', 'Too many checkout attempts. Please wait and try again.')
 
   try {
     const checkout = await getStripe().checkout.sessions.create({
@@ -133,6 +140,14 @@ export async function buy(fd: FormData) {
   const { sb, user } = await session()
   if (!user) return back(`/login?next=${encodeURIComponent(here)}`, 'err', 'Sign in to check out.')
 
+  // Do not accept a payment unless a test-mode key and matching webhook endpoint are configured.
+  if (!/^(sk|rk)_test_/.test(process.env.STRIPE_SECRET_KEY ?? '') ||
+      !process.env.STRIPE_WEBHOOK_SECRET?.startsWith('whsec_') ||
+      !process.env.SITE_URL) {
+    return back(here, 'err', 'Test checkout is not fully configured. Please try again later.')
+  }
+  if (!(await stripeQuota(user.id, 'checkout'))) return back(here, 'err', 'Too many checkout attempts. Please wait and try again.')
+
   // Stock is reserved and the price is read inside one DB transaction.
   const { data: orderId, error } = await sb.rpc('check_and_reserve_inventory', {
     p_org: p.data.org_id, p_items: [{ product_id: p.data.product, qty: p.data.qty }],
@@ -155,7 +170,18 @@ export async function buy(fd: FormData) {
       success_url: `${SITE()}${here}`,
       cancel_url: `${SITE()}${here}`,
     })
-    await createAdmin().from('orders').update({ stripe_session_id: s.id }).eq('id', orderId)
+    const { data: linkedOrder, error: linkError } = await createAdmin()
+      .from('orders')
+      .update({ stripe_session_id: s.id })
+      .eq('id', orderId)
+      .eq('status', 'pending')
+      .select('id')
+      .maybeSingle()
+    if (linkError || !linkedOrder) {
+      // Never send a customer to checkout unless the exact Stripe session is bound to the DB order.
+      await getStripe().checkout.sessions.expire(s.id).catch(() => undefined)
+      throw new Error('Could not bind checkout session to pending order')
+    }
     url = s.url
   } catch {
     await createAdmin().rpc('cancel_pending_order', { p_order: orderId }) // give the stock back
@@ -239,7 +265,8 @@ export async function assignBooking(fd: FormData) {
 export async function setOrder(fd: FormData) {
   const p = z.object({ id: uuid, op: z.enum(['fulfill', 'refund']) }).safeParse(Object.fromEntries(fd))
   if (!p.success) return back(dash(fd), 'err', 'Invalid request.')
-  const { sb } = await session()
+  const { sb, user } = await session()
+  if (!user) return back(dash(fd), 'err', 'Please sign in again.')
   const { data: o } = await sb.from('orders').select('org_id, stripe_payment_intent, status').eq('id', p.data.id).maybeSingle()
   // Order status is finance-critical: only a verified owner/admin server action or Stripe webhook may change it.
   if (!o || !(await hasRole(sb, o.org_id, 'owner', 'admin'))) return back(dash(fd), 'err', 'You do not have permission for that.')
@@ -254,6 +281,7 @@ export async function setOrder(fd: FormData) {
   }
 
   if (!o.stripe_payment_intent || !['paid', 'fulfilled'].includes(o.status)) return back(dash(fd), 'err', 'Only paid orders can be refunded.')
+  if (!(await stripeQuota(user.id, 'refund'))) return back(dash(fd), 'err', 'Too many refund attempts. Please wait and try again.')
   try {
     await getStripe().refunds.create({ payment_intent: o.stripe_payment_intent }, { idempotencyKey: `refund-${p.data.id}` })
   } catch {
@@ -286,9 +314,11 @@ export async function upgrade(fd: FormData) {
   if (!user || !(await hasRole(sb, p.data.org_id, 'owner'))) return back(dash(fd), 'err', 'Only owners manage billing.')
   const price = p.data.plan === 'pro' ? process.env.STRIPE_PRICE_PRO : process.env.STRIPE_PRICE_ENTERPRISE
   // Keep checkout in test mode until the full billing + webhook configuration is verified.
-  if (!price || !process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_') || !process.env.STRIPE_WEBHOOK_SECRET || !process.env.SITE_URL) {
+  if (!price || ! /^(sk|rk)_test_/.test(process.env.STRIPE_SECRET_KEY ?? '') || !process.env.STRIPE_WEBHOOK_SECRET || !process.env.SITE_URL) {
     return back(dash(fd), 'err', 'Test billing is not fully configured yet. Please try again later.')
   }
+
+  if (!(await stripeQuota(user.id, 'checkout'))) return back(dash(fd), 'err', 'Too many checkout attempts. Please wait and try again.')
 
   let checkoutUrl: string | null = null
   try {
