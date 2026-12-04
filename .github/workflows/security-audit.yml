@@ -1,0 +1,35 @@
+name: Security audit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Dependency audit and TypeScript validation
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: slotwise
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Record toolchain
+        run: |
+          node --version
+          npm --version
+
+      - name: Install dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+
+      - name: Audit dependencies
+        run: npm audit --audit-level=moderate
+
+      - name: TypeScript validation
+        run: npx tsc --noEmit
