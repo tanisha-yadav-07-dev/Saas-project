@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { signOut } from '@/app/actions'
 
-const TABS = [['Home', '/'], ['Scheduled', '/scheduled'], ['Booking', '/booking']] as const
+const TABS = [['Home', '/'], ['Stores', '/stores'], ['Scheduled', '/scheduled'], ['Booking', '/booking']] as const
 
 export default function Nav({ signedIn, name }: { signedIn: boolean; name: string }) {
   const path = usePathname()
