@@ -14,6 +14,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Invalid webhook headers' }, { status: 400 })
   }
 
+  if (!/^[a-z0-9][a-z0-9-]*\\.myshopify\\.com$/.test(shop)) {
+    return NextResponse.json({ error: 'Invalid shop domain' }, { status: 400 })
+  }
+
   const rawBody = await request.text()
   const digest = createHmac('sha256', secret).update(rawBody, 'utf8').digest('base64')
   const a = Buffer.from(signature)
@@ -22,10 +26,22 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Invalid webhook signature' }, { status: 401 })
   }
 
-  if (topic === 'app/uninstalled') {
-    const admin = createAdmin()
+  const admin = createAdmin()
+  const event = await admin.from('shopify_webhook_events').insert({ id: webhookId, shop_domain: shop, topic })
+  if (event.error?.code === '23505') return new NextResponse(null, { status: 200 })
+  if (event.error) return NextResponse.json({ error: 'Could not record webhook' }, { status: 500 })
+
+  // Slotwise currently stores only the encrypted shop connection, not Shopify customer records.
+  // Customer privacy requests therefore have no customer payload to export or erase today.
+  if (topic === 'app/uninstalled' || topic === 'shop/redact') {
     const { error } = await admin.from('shopify_connections').delete().eq('shop_domain', shop)
-    if (error) return NextResponse.json({ error: 'Could not process uninstall' }, { status: 500 })
+    if (error) {
+      await admin.from('shopify_webhook_events').delete().eq('id', webhookId)
+      return NextResponse.json({ error: 'Could not process shop deletion' }, { status: 500 })
+    }
+  } else if (!['customers/data_request', 'customers/redact'].includes(topic)) {
+    await admin.from('shopify_webhook_events').delete().eq('id', webhookId)
+    return NextResponse.json({ error: 'Unsupported webhook topic' }, { status: 400 })
   }
 
   return new NextResponse(null, { status: 200 })
