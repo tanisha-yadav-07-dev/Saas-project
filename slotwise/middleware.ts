@@ -1,40 +1,109 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
-// Refreshes the Supabase session on every request and keeps tokens in HttpOnly cookies (never localStorage).
-export async function middleware(request: NextRequest) {
-  let response = NextResponse.next({ request })
+function applySecurityHeaders(response: NextResponse, contentSecurityPolicy: string) {
+  response.headers.set('Content-Security-Policy', contentSecurityPolicy)
+  response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin')
+  return response
+}
 
-  const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
-    cookies: {
-      getAll: () => request.cookies.getAll(),
-      setAll(cookiesToSet, headers: Record<string, string> = {}) {
-        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
-        response = NextResponse.next({ request })
-        cookiesToSet.forEach(({ name, value, options }) =>
-          response.cookies.set(name, value, {
-            ...options, httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production',
-          }),
-        )
-        Object.entries(headers).forEach(([k, v]) => response.headers.set(k, v))
+// A per-request nonce lets Next.js authorize its own hydration scripts without unsafe-inline.
+export async function middleware(request: NextRequest) {
+  const nonce = btoa(crypto.randomUUID())
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+  let supabaseOrigin = ''
+  let supabaseWebSocketOrigin = ''
+
+  if (supabaseUrl) {
+    try {
+      const parsed = new URL(supabaseUrl)
+      supabaseOrigin = parsed.origin
+      supabaseWebSocketOrigin = parsed.protocol === 'https:' ? `wss://${parsed.host}` : `ws://${parsed.host}`
+    } catch {
+      // An invalid Supabase URL will be reported by the Supabase client configuration.
+    }
+  }
+
+  let analyticsOrigin = ''
+  const analyticsSrc = process.env.ANALYTICS_SRC
+  if (analyticsSrc) {
+    try {
+      const parsed = new URL(analyticsSrc)
+      if (parsed.protocol === 'https:') analyticsOrigin = ` ${parsed.origin}`
+    } catch {
+      // Ignore invalid analytics URLs rather than widening the script policy.
+    }
+  }
+
+  const contentSecurityPolicy = [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${analyticsOrigin}`,
+    "script-src-attr 'none'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https:",
+    "font-src 'self' data:",
+    `connect-src 'self' ${supabaseOrigin} ${supabaseWebSocketOrigin} https://api.stripe.com`,
+    "frame-src 'self' https://checkout.stripe.com https://js.stripe.com",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self' https://checkout.stripe.com",
+    "frame-ancestors 'none'",
+    "upgrade-insecure-requests",
+  ].join('; ')
+
+  const requestHeaders = new Headers(request.headers)
+  requestHeaders.set('x-nonce', nonce)
+  requestHeaders.set('Content-Security-Policy', contentSecurityPolicy)
+
+  let response = applySecurityHeaders(
+    NextResponse.next({ request: { headers: requestHeaders } }),
+    contentSecurityPolicy,
+  )
+
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    {
+      cookies: {
+        getAll: () => request.cookies.getAll(),
+        setAll(cookiesToSet, headers: Record<string, string> = {}) {
+          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
+          requestHeaders.set('cookie', request.cookies.toString())
+          response = applySecurityHeaders(
+            NextResponse.next({ request: { headers: requestHeaders } }),
+            contentSecurityPolicy,
+          )
+          cookiesToSet.forEach(({ name, value, options }) =>
+            response.cookies.set(name, value, {
+              ...options,
+              httpOnly: true,
+              sameSite: 'lax',
+              secure: process.env.NODE_ENV === 'production',
+            }),
+          )
+          Object.entries(headers).forEach(([key, value]) => response.headers.set(key, value))
+        },
       },
     },
-  })
+  )
 
-  const { data: { user } } = await supabase.auth.getUser() // verified with the Auth server, not just decoded
+  const { data: { user } } = await supabase.auth.getUser()
   const { pathname } = request.nextUrl
+
   if (!user && (pathname === '/scheduled' || pathname.startsWith('/scheduled/'))) {
     const url = request.nextUrl.clone()
     url.pathname = '/scheduled-access'
     url.search = '?next=%2Fscheduled'
-    return NextResponse.redirect(url)
+    return applySecurityHeaders(NextResponse.redirect(url), contentSecurityPolicy)
   }
+
   if (!user && pathname.startsWith('/dashboard')) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
     url.search = `?next=${encodeURIComponent(pathname)}`
-    return NextResponse.redirect(url)
+    return applySecurityHeaders(NextResponse.redirect(url), contentSecurityPolicy)
   }
+
   return response
 }
 
