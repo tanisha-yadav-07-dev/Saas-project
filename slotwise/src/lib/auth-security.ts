@@ -6,7 +6,9 @@ import { getSupabaseSecretKey } from '@/lib/integration-secrets'
 const CAPTCHA_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 
 function authPepper() {
-  return process.env.AUTH_RATE_LIMIT_SECRET ?? getSupabaseSecretKey()
+  const configured = process.env.AUTH_RATE_LIMIT_SECRET
+  if (configured && configured.length < 32) throw new Error('AUTH_RATE_LIMIT_SECRET must be at least 32 characters')
+  return configured || getSupabaseSecretKey()
 }
 
 /** HMAC prevents a database reader from cheaply reversing email addresses from the lockout index. */
@@ -56,9 +58,10 @@ export async function reserveAuthLoginAttempt(emailHash: string) {
     return { allowed: false, retryAfter: 60 }
   }
   const row = Array.isArray(data) ? data[0] : data
+  if (!row || typeof row.locked !== 'boolean') return { allowed: false, retryAfter: 60 }
   return {
-    allowed: row?.locked !== true,
-    retryAfter: Math.max(0, Number(row?.retry_after_seconds ?? 0)),
+    allowed: row.locked === false,
+    retryAfter: Math.max(0, Number(row.retry_after_seconds ?? 0)),
   }
 }
 
