@@ -35,10 +35,16 @@ export async function POST(req: Request) {
     switch (event.type) {
       case 'checkout.session.completed': {
         const s = event.data.object as Stripe.Checkout.Session
-        if (s.mode === 'payment' && s.payment_status === 'paid' && s.metadata?.order_id) {
+        if (s.mode === 'payment' && s.payment_status === 'paid' && s.metadata?.order_id &&
+            s.client_reference_id === s.metadata.order_id && s.currency) {
           const pi = typeof s.payment_intent === 'string' ? s.payment_intent : s.payment_intent?.id ?? null
+          if (!pi) throw new Error('Paid checkout session has no payment intent')
           await must(db.from('orders').update({ status: 'paid', stripe_payment_intent: pi })
-            .eq('id', s.metadata.order_id).eq('status', 'pending').eq('total_cents', s.amount_total ?? -1)) // amount must match our DB
+            .eq('id', s.metadata.order_id)
+            .eq('stripe_session_id', s.id)
+            .eq('status', 'pending')
+            .eq('currency', s.currency.toUpperCase())
+            .eq('total_cents', s.amount_total ?? -1))
         }
         break
       }
