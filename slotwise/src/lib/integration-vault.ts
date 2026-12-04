@@ -1,0 +1,54 @@
+import 'server-only'
+import { createClient, createAdmin } from '@/lib/server'
+import { integrationReadiness } from '@/lib/integration-secrets'
+
+export type VaultResult =
+  | { ok: true; accountId: string; role: 'owner' | 'admin'; integrations: ReturnType<typeof integrationReadiness> & { shopify: ReturnType<typeof integrationReadiness>['shopify'] & { connected: boolean; shopDomain: string; scopes: string } } }
+  | { ok: false; status: 401 | 403; code: 'not_authorized_for_account' }
+
+const denied = (status: 401 | 403): VaultResult => ({ ok: false, status, code: 'not_authorized_for_account' })
+
+/** Return only non-secret connection metadata after verifying the active session and tenant role. */
+export async function readAccountIntegrationStatus(accountId: string): Promise<VaultResult> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(accountId)) {
+    return denied(403)
+  }
+
+  const userClient = await createClient()
+  const { data: { user }, error: authError } = await userClient.auth.getUser()
+  if (authError || !user) return denied(401)
+
+  const { data: membership, error: membershipError } = await userClient
+    .from('org_members')
+    .select('role')
+    .eq('org_id', accountId)
+    .eq('user_id', user.id)
+    .maybeSingle()
+
+  if (membershipError || !membership || !['owner', 'admin'].includes(membership.role)) return denied(403)
+
+  // Service-role lookup happens only after the verified tenant owner/admin check.
+  const { data: connection, error } = await createAdmin()
+    .from('shopify_connections')
+    .select('shop_domain,granted_scopes')
+    .eq('org_id', accountId)
+    .maybeSingle()
+
+  if (error) throw new Error('Could not inspect the tenant integration connection')
+
+  const status = integrationReadiness()
+  return {
+    ok: true,
+    accountId,
+    role: membership.role as 'owner' | 'admin',
+    integrations: {
+      ...status,
+      shopify: {
+        ...status.shopify,
+        connected: !!connection,
+        shopDomain: connection?.shop_domain ?? '',
+        scopes: connection?.granted_scopes ?? '',
+      },
+    },
+  }
+}
