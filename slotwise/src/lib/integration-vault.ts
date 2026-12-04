@@ -32,7 +32,7 @@ export async function readAccountIntegrationStatus(accountId: string, request: R
   if (membershipError || !membership || !['owner', 'admin'].includes(membership.role)) return denied(403)
 
   // Apply a second account-scoped budget after identity and tenant membership are verified,
-  // but before the service-role lookup. Arcjet receives only the opaque organization UUID.
+  // but before the service-role lookup. Arcjet receives only a SHA-256 pseudonym of the organization UUID.
   const rate = await protectAccountRequest(request, accountId)
   if (!rate.allowed) return denied(rate.status)
 
