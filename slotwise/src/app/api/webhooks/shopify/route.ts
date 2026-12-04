@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { createAdmin } from '@/lib/server'
+import { readBoundedText } from '@/lib/request-body'
 
 export const runtime = 'nodejs'
 
@@ -14,7 +15,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Invalid webhook headers' }, { status: 400 })
   }
 
-  const rawBody = await request.text()
+  const rawBody = await readBoundedText(request, 1_048_576)
+  if (!rawBody) return NextResponse.json({ error: 'Invalid webhook payload' }, { status: 400 })
   const digest = createHmac('sha256', secret).update(rawBody, 'utf8').digest('base64')
   const a = Buffer.from(signature)
   const b = Buffer.from(digest)
