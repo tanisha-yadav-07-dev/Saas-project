@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import Flash from '@/components/Flash'
 import { safeNext } from '@/lib/util'
-import { signIn, signUp } from '../actions'
+import { googleSignIn, signIn, signUp } from '../actions'
 
 export const metadata = { title: 'Sign in · slotwise.' }
 
