@@ -23,9 +23,17 @@ export async function POST(req: Request) {
   // 1. Authenticate the sender: HMAC over the RAW body with the selected environment's endpoint secret.
   const sig = req.headers.get('stripe-signature')
   if (!sig) return new Response('missing signature', { status: 400 })
+  let stripe: ReturnType<typeof getStripe>
+  let webhookSecret: string
+  try {
+    stripe = getStripe()
+    webhookSecret = getStripeWebhookSecret()
+  } catch {
+    return new Response('webhook not configured', { status: 503 })
+  }
   let event: Stripe.Event
   try {
-    event = getStripe().webhooks.constructEvent(await req.text(), sig, getStripeWebhookSecret())
+    event = stripe.webhooks.constructEvent(await req.text(), sig, webhookSecret)
   } catch {
     return new Response('invalid signature', { status: 400 })
   }
