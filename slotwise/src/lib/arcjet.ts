@@ -1,10 +1,10 @@
 import 'server-only'
-import arcjet, { detectBot, fixedWindow, sensitiveInfo, shield } from '@arcjet/next'
+import arcjet, { detectBot, fixedWindow, shield } from '@arcjet/next'
 
 type ProtectionProfile = 'app' | 'webhook'
 type ProtectionResult =
   | { allowed: true }
-  | { allowed: false; status: 400 | 403 | 429 | 503; code: 'sensitive_info' | 'not_authorized' | 'rate_limited' | 'security_unavailable'; retryAfter?: string }
+  | { allowed: false; status: 403 | 429 | 503; code: 'not_authorized' | 'rate_limited' | 'security_unavailable'; retryAfter?: string }
 
 const mode = process.env.INTEGRATION_MODE ?? (process.env.NODE_ENV === 'production' ? undefined : 'sandbox')
 // Direct environment references are required by Next's Edge middleware bundler.
@@ -56,8 +56,7 @@ const accountProtection = key
     })
   : null
 
-function denied(decision: { reason: { isRateLimit(): boolean; isSensitiveInfo(): boolean } }): ProtectionResult {
-  if (decision.reason.isSensitiveInfo()) return { allowed: false, status: 400, code: 'sensitive_info' }
+function denied(decision: { reason: { isRateLimit(): boolean } }): ProtectionResult {
   if (decision.reason.isRateLimit()) {
     return { allowed: false, status: 429, code: 'rate_limited', retryAfter: '60' }
   }
@@ -78,23 +77,6 @@ export async function protectIncoming(request: Request, profile: ProtectionProfi
 
   try {
     const decision = await client.protect(request)
-    return decision.isDenied() ? denied(decision) : { allowed: true }
-  } catch {
-    return process.env.NODE_ENV === 'production'
-      ? { allowed: false, status: 503, code: 'security_unavailable', retryAfter: '60' }
-      : { allowed: true }
-  }
-}
-
-/** Mimi-specific local PII screening and a per-user burst budget. */
-export async function protectMimiRequest(request: Request, userId: string): Promise<ProtectionResult> {
-  if (!mimiProtection) {
-    return process.env.NODE_ENV === 'production'
-      ? { allowed: false, status: 503, code: 'security_unavailable', retryAfter: '60' }
-      : { allowed: true }
-  }
-  try {
-    const decision = await mimiProtection.protect(request, { userId })
     return decision.isDenied() ? denied(decision) : { allowed: true }
   } catch {
     return process.env.NODE_ENV === 'production'
