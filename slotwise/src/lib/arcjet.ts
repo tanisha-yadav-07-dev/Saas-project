@@ -56,6 +56,11 @@ const accountProtection = key
     })
   : null
 
+async function hashCharacteristic(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
 function denied(decision: { reason: { isRateLimit(): boolean } }): ProtectionResult {
   if (decision.reason.isRateLimit()) {
     return { allowed: false, status: 429, code: 'rate_limited', retryAfter: '60' }
@@ -93,7 +98,7 @@ export async function protectAccountRequest(request: Request, userId: string): P
       : { allowed: true }
   }
   try {
-    const decision = await accountProtection.protect(request, { userId })
+    const decision = await accountProtection.protect(request, { userId: await hashCharacteristic(userId) })
     return decision.isDenied() ? denied(decision) : { allowed: true }
   } catch {
     return process.env.NODE_ENV === 'production'
