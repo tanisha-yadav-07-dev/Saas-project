@@ -50,21 +50,15 @@ export async function handleGroqChat(req: Request) {
   const key = process.env.GROQ_API_KEY
   if (!key) return jsonError('Chat is not configured yet. Add the Groq API key on the server.', 503)
 
-  // Per-account hourly cap; the database is the source of truth across Vercel instances.
-  const since = new Date(Date.now() - 60 * 60 * 1000).toISOString()
-  const { count, error: countError } = await sb
-    .from('mimi_usage')
-    .select('id', { count: 'exact', head: true })
-    .eq('user_id', user.id)
-    .gt('created_at', since)
-
-  if (countError) return jsonError('Chat is temporarily unavailable. Please try again shortly.', 503)
-  if ((count ?? 0) >= 20) {
+  // Atomic shared/per-user quota check; safe across concurrent Vercel instances.
+  const { data: quota, error: quotaError } = await sb.rpc('consume_mimi_quota')
+  if (quotaError) return jsonError('Chat is temporarily unavailable. Please try again shortly.', 503)
+  if (quota === 'user_limit') {
     return jsonError('You have reached the hourly chat limit. Please try again later.', 429, { 'Retry-After': '60' })
   }
-
-  const { error: usageError } = await sb.from('mimi_usage').insert({ user_id: user.id })
-  if (usageError) return jsonError('Chat is temporarily unavailable. Please try again shortly.', 503)
+  if (quota !== 'allowed') {
+    return jsonError('Please wait a few seconds and try again.', 429, { 'Retry-After': '15' })
+  }
 
   let messages: Array<{ role: 'user' | 'assistant'; content: string }>
   let systemPrompt = SYSTEM_PROMPT
