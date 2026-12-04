@@ -1,11 +1,9 @@
 import 'server-only'
 import { createHmac } from 'node:crypto'
-import { headers } from 'next/headers'
 import { createAdmin } from '@/lib/server'
 import { getSupabaseSecretKey } from '@/lib/integration-secrets'
 
 const CAPTCHA_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
-const LOCKOUT_MESSAGE = 'Too many unsuccessful sign-in attempts. Try again in 15 minutes.'
 
 function authPepper() {
   return process.env.AUTH_RATE_LIMIT_SECRET ?? getSupabaseSecretKey()
@@ -49,7 +47,10 @@ export async function verifyAuthHuman(token: string) {
 }
 
 export async function authLoginStatus(emailHash: string) {
-  const { data, error } = await createAdmin().rpc('auth_login_status', { p_email_hash: emailHash })
+  let data: any = null
+  let error: any = null
+  try { ({ data, error } = await createAdmin().rpc('auth_login_status', { p_email_hash: emailHash })) }
+  catch { error = new Error('Authentication security store unavailable') }
   if (error) {
     if (process.env.NODE_ENV === 'development') return { allowed: true, retryAfter: 0 }
     return { allowed: false, retryAfter: 60 }
@@ -72,8 +73,4 @@ export async function clearAuthLoginFailures(emailHash: string) {
 export async function requireAuthCaptcha(formData: FormData) {
   const token = String(formData.get('captchaToken') ?? '')
   return verifyAuthHuman(token)
-}
-
-export async function getAuthLockoutMessage() {
-  return LOCKOUT_MESSAGE
 }
