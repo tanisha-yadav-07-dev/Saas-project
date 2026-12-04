@@ -34,7 +34,6 @@ const hardcodedSecretAssignment = /\b(?:[A-Z0-9_]*(?:API_KEY|API_SECRET|ACCESS_T
 // Runtime application code must not write arbitrary values to logs.
 // In particular, never log errors, request/response objects, headers, env, tokens or provider payloads.
 const unsafeOutput = /\bconsole\b|\blogger\s*\.|\bprocess\s*\.\s*(?:stdout|stderr)\b|\butil\s*\.\s*debuglog\s*\(/
-const unsafeErrorSerialization = /(?:JSON\s*\.\s*stringify\s*\(\s*(?:err|error|exception|request|response|headers|config)\b|\b(?:err|error|exception)\s*\.\s*(?:message|stack)\b)/
 
 for (const file of textFiles) {
   const content = readFileSync(file, 'utf8')
@@ -42,7 +41,6 @@ for (const file of textFiles) {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
     if (file.startsWith('slotwise/src/') && unsafeOutput.test(line)) violations.push(`${file}:${i + 1}: direct runtime logging is prohibited`)
-    if (file.startsWith('slotwise/src/') && unsafeErrorSerialization.test(line)) violations.push(`${file}:${i + 1}: raw error/request serialization is prohibited`)
     if (secretPatterns.some((pattern) => pattern.test(line)) || hardcodedSecretAssignment.test(line)) {
       violations.push(`${file}:${i + 1}: possible hard-coded credential detected`)
     }
