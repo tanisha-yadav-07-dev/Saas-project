@@ -78,6 +78,18 @@ export async function handleGroqChat(req: Request) {
   const { data: { user } } = await sb.auth.getUser()
   if (!user) return jsonError('Sign in to chat with Mimi.', 401)
 
+  // Defense in depth: do not rely on middleware alone for the paid-provider endpoint.
+  const { data: verification, error: verificationError } = await sb
+    .from('member_profiles')
+    .select('captcha_verified_at')
+    .eq('user_id', user.id)
+    .maybeSingle()
+  const verifiedAt = verification?.captcha_verified_at ? Date.parse(verification.captcha_verified_at) : NaN
+  if (verificationError || !Number.isFinite(verifiedAt) || verifiedAt > Date.now() ||
+      Date.now() - verifiedAt >= 24 * 60 * 60 * 1000) {
+    return jsonError('Complete human verification before using Mimi.', 403)
+  }
+
   const key = process.env.GROQ_API_KEY
   if (!key) return jsonError('Chat is not configured yet. Add the Groq API key on the server.', 503)
 
