@@ -3,6 +3,12 @@ import 'server-only'
 export type IntegrationMode = 'sandbox' | 'live'
 export type PaidPlan = 'pro' | 'enterprise'
 
+export function getArcjetKey(): string {
+  const mode = getIntegrationMode()
+  if (!mode) return ''
+  return process.env[`ARCJET_KEY_${mode.toUpperCase()}`] ?? ''
+}
+
 export function getSupabasePublicConfig() {
   const mode = getIntegrationMode()
   if (mode === 'sandbox') return {
@@ -43,7 +49,7 @@ function selectedSecret(name: string): string {
 export function getStripeSecretKey(): string {
   const mode = getIntegrationMode()
   const key = selectedSecret('STRIPE_SECRET_KEY')
-  if (!key || (mode === 'sandbox' && !key.startsWith('sk_test_')) || (mode === 'live' && !key.startsWith('sk_live_'))) {
+  if (!key || (mode === 'sandbox' && !key.startsWith('rk_test_')) || (mode === 'live' && !key.startsWith('rk_live_'))) {
     throw new Error('Stripe is not configured for the selected integration mode')
   }
   return key
@@ -90,6 +96,7 @@ export function integrationReadiness() {
   const present = (name: string) => !!selectedSecret(name)
   return {
     mode: mode ?? 'not_configured',
+    arcjet: { configured: mode !== null && !!getArcjetKey(), secret: getArcjetKey() ? '••••••••' : '', scope: 'environment' },
     stripe: {
       configured: mode !== null && present('STRIPE_SECRET_KEY') && present('STRIPE_WEBHOOK_SECRET') &&
         present('STRIPE_PRICE_PRO') && present('STRIPE_PRICE_ENTERPRISE'),
