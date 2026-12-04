@@ -61,12 +61,16 @@ export async function signIn(fd: FormData) {
   const sb = await createClient()
   const { error } = await sb.auth.signInWithPassword({ ...p.data, options: { captchaToken } })
   if (error) {
-    try {
-      await recordAuthLoginFailure(identityHash)
-    } catch {
-      return back(here, 'err', 'Sign-in is temporarily unavailable. Please try again later.')
+    // Count only rejected credentials. CAPTCHA failures, provider outages and rate limits must not lock out a real user.
+    if (error.code === 'invalid_credentials') {
+      try {
+        await recordAuthLoginFailure(identityHash)
+      } catch {
+        return back(here, 'err', 'Sign-in is temporarily unavailable. Please try again later.')
+      }
+      return back(here, 'err', 'Invalid email or password. After three unsuccessful attempts, sign-in is temporarily paused for 15 minutes.')
     }
-    return back(here, 'err', 'Invalid email or password. After three unsuccessful attempts, sign-in is temporarily paused for 15 minutes.')
+    return back(here, 'err', 'Sign-in could not be completed. Verify your email or try again later.')
   }
 
   try {
