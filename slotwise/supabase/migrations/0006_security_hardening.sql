@@ -360,7 +360,7 @@ revoke select on public.orders from anon, authenticated;
 grant select (id, org_id, status, created_at) on public.orders to authenticated;
 revoke select on public.order_items from anon, authenticated;
 revoke select on public.bookings from anon, authenticated;
-grant select (id, org_id, resource_id, assigned_to, customer_name, start_time, end_time, status, is_archived, created_at)
+grant select (id, org_id, resource_id, assigned_to, customer_name, start_time, end_time, amount_cents, status, is_archived, created_at)
   on public.bookings to authenticated;
 revoke select on public.subscriptions from anon, authenticated;
 grant select (org_id, plan, status) on public.subscriptions to authenticated;
