@@ -7,7 +7,7 @@ import { createAdmin, createClient, getStripe } from '@/lib/server'
 import { MOCK_STORES } from '@/lib/mock-stores'
 import { safeNext, toCents } from '@/lib/util'
 import { getIntegrationMode, getStripePriceId, getStripeSecretKey, getStripeWebhookSecret } from '@/lib/integration-secrets'
-import { authIdentityHash, reserveAuthLoginAttempt, clearAuthLoginFailures, recordAuthLoginFailure, requireAuthCaptcha } from '@/lib/auth-security'
+import { authIdentityHash, reserveAuthLoginAttempt, clearAuthLoginFailures, recordAuthLoginFailure, requireAuthCaptcha, getSupabaseAuthCaptchaToken } from '@/lib/auth-security'
 
 const SITE = () => process.env.SITE_URL ?? 'http://localhost:3000'
 const uuid = z.string().uuid()
@@ -51,14 +51,15 @@ export async function signIn(fd: FormData) {
   const here = `/login?next=${encodeURIComponent(next)}`
   const p = z.object({ email, password: z.string().min(1).max(72) }).safeParse(Object.fromEntries(fd))
   if (!p.success) return back(here, 'err', 'Enter a valid email and password.')
-  if (!(await requireAuthCaptcha(fd))) return back(here, 'err', 'Complete human verification before signing in.')
+  const captchaToken = getSupabaseAuthCaptchaToken(fd)
+  if (!captchaToken) return back(here, 'err', 'Human verification is unavailable. Please try again later.')
 
   const identityHash = authIdentityHash(p.data.email)
   const status = await reserveAuthLoginAttempt(identityHash)
   if (!status.allowed) return back(here, 'err', 'Too many unsuccessful sign-in attempts. Try again in 15 minutes.')
 
   const sb = await createClient()
-  const { error } = await sb.auth.signInWithPassword(p.data)
+  const { error } = await sb.auth.signInWithPassword({ ...p.data, options: { captchaToken } })
   if (error) {
     try {
       await recordAuthLoginFailure(identityHash)
@@ -82,12 +83,13 @@ export async function signUp(fd: FormData) {
   const here = `/login?mode=signup&next=${encodeURIComponent(next)}`
   const p = z.object({ email, password: z.string().min(12).max(72) }).safeParse(Object.fromEntries(fd))
   if (!p.success) return back(here, 'err', 'Use a valid email and a password between 12 and 72 characters.')
-  if (!(await requireAuthCaptcha(fd))) return back(here, 'err', 'Complete human verification before creating an account.')
+  const captchaToken = getSupabaseAuthCaptchaToken(fd)
+  if (!captchaToken) return back(here, 'err', 'Human verification is unavailable. Please try again later.')
 
   const sb = await createClient()
   const { data, error } = await sb.auth.signUp({
     ...p.data,
-    options: { emailRedirectTo: `${SITE()}/auth/callback?next=${encodeURIComponent(next)}` },
+    options: { emailRedirectTo: `${SITE()}/auth/callback?next=${encodeURIComponent(next)}`, captchaToken },
   })
   if (error) return back(here, 'err', 'Could not create that account. Check the details or try again later.')
 
