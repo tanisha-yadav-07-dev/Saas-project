@@ -10,19 +10,21 @@ alter default privileges for role postgres in schema public revoke all on sequen
 revoke execute on all functions in schema public from public, anon, authenticated;
 
 -- Harden all existing SECURITY DEFINER routines against search_path shadowing.
-do $
-declare r record;
-begin
-  for r in
-    select p.oid::regprocedure as signature
-    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and p.prosecdef
-  loop
-    execute format('alter function %s set search_path = pg_catalog, public', r.signature);
-  end loop;
-end
-$;
-
+alter function public.book_slot(uuid, timestamptz) set search_path = pg_catalog, public;
+alter function public.cancel_pending_order(uuid) set search_path = pg_catalog, public;
+alter function public.check_schedule() set search_path = pg_catalog, public;
+alter function public.create_organization(text, text, text) set search_path = pg_catalog, public;
+alter function public.enforce_booking() set search_path = pg_catalog, public;
+alter function public.enforce_catalog() set search_path = pg_catalog, public;
+alter function public.handle_new_user() set search_path = pg_catalog, public;
+alter function public.is_org_role(uuid, text[]) set search_path = pg_catalog, public;
+alter function public.limit_messages() set search_path = pg_catalog, public;
+alter function public.log_change() set search_path = pg_catalog, public;
+alter function public.org_role_of(uuid) set search_path = pg_catalog, public;
+alter function public.revenue_summary(uuid) set search_path = pg_catalog, public;
+alter function public.rls_auto_enable() set search_path = pg_catalog, public;
+alter function public.store_plan(uuid) set search_path = pg_catalog, public;
+alter function public.taken_slots(uuid, timestamptz, timestamptz) set search_path = pg_catalog, public;
 -- Also pin the search path of the non-definer trigger helpers.
 alter function public.guard_member() set search_path = pg_catalog, public;
 alter function public.forbid_mutation() set search_path = pg_catalog, public;
