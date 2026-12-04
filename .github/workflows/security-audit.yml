@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, security/hardening-2026-12, security/arcjet-secret-vault, security/auth-captcha-lockout]
+    branches: [main, security/hardening-2026-12, security/arcjet-secret-vault, security/auth-captcha-lockout, security/no-platform-admin, security/secret-safe-logging]
 
 permissions:
   contents: read
@@ -44,6 +44,9 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           ref: ${{ github.head_ref || github.ref_name }}
+
+      - name: Enforce secret and logging policy
+        run: node scripts/security-audit.mjs
 
       - name: Record toolchain
         run: |
