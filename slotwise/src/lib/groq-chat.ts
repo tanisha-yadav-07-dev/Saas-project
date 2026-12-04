@@ -111,7 +111,7 @@ export async function handleGroqChat(req: Request) {
   // Hash the Vercel edge IP; never persist the raw network address.
   const forwarded = req.headers.get('x-vercel-forwarded-for') ?? req.headers.get('x-forwarded-for') ?? ''
   const ip = forwarded.split(',')[0]?.trim()
-  const rateSecret = process.env.SUPABASE_SECRET_KEY
+  const rateSecret = process.env.MIMI_RATE_LIMIT_SECRET || process.env.SUPABASE_SECRET_KEY
   if (!ip || !rateSecret) return jsonError('Chat is temporarily unavailable. Please try again shortly.', 503)
   const ipHash = createHmac('sha256', rateSecret).update(ip).digest('hex')
 
@@ -166,7 +166,7 @@ export async function handleGroqChat(req: Request) {
       body: JSON.stringify({
         model,
         messages: [{ role: 'system', content: systemPrompt }, ...messages],
-        max_completion_tokens: 350,
+        max_completion_tokens: 300,
         stream: false,
       }),
       signal: AbortSignal.timeout(20_000),
