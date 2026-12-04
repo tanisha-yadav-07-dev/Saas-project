@@ -4,7 +4,7 @@ import { integrationReadiness } from '@/lib/integration-secrets'
 import { protectAccountRequest } from '@/lib/arcjet'
 
 export type VaultResult =
-  | { ok: true; accountId: string; role: 'owner' | 'admin'; integrations: ReturnType<typeof integrationReadiness> & {
+  | { ok: true; accountId: string; role: 'owner'; integrations: ReturnType<typeof integrationReadiness> & {
     shopify: ReturnType<typeof integrationReadiness>['shopify'] & { connected: boolean; connectionStatus: 'not_connected' | 'connected' | 'refresh_required' | 'reauthorization_required'; shopDomain: string; scopes: string }
     billing: { plan: string; status: string }
   } }
@@ -29,21 +29,21 @@ export async function readAccountIntegrationStatus(accountId: string, request: R
     .eq('user_id', user.id)
     .maybeSingle()
 
-  if (membershipError || !membership || !['owner', 'admin'].includes(membership.role)) return denied(403)
+  if (membershipError || !membership || membership.role !== 'owner') return denied(403)
 
   // Apply a second account-scoped budget after identity and tenant membership are verified,
   // but before the service-role lookup. Arcjet receives only a SHA-256 pseudonym of the organization UUID.
   const rate = await protectAccountRequest(request, accountId)
   if (!rate.allowed) return denied(rate.status)
 
-  // Service-role lookup happens only after the verified tenant owner/admin check.
-  const admin = createAdmin()
+  // Service-role lookup happens only after the verified store-owner check.
+  const serviceClient = createAdmin()
   const [connectionResult, billingResult] = await Promise.all([
-    admin.from('shopify_connections')
+    serviceClient.from('shopify_connections')
       .select('shop_domain,granted_scopes,access_token_expires_at,refresh_token_encrypted,refresh_token_expires_at')
       .eq('org_id', accountId)
       .maybeSingle(),
-    admin.from('subscriptions')
+    serviceClient.from('subscriptions')
       .select('plan,status')
       .eq('org_id', accountId)
       .maybeSingle(),
@@ -66,7 +66,7 @@ export async function readAccountIntegrationStatus(accountId: string, request: R
   return {
     ok: true,
     accountId,
-    role: membership.role as 'owner' | 'admin',
+    role: 'owner',
     integrations: {
       ...status,
       shopify: {

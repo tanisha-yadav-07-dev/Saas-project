@@ -276,20 +276,13 @@ export async function setBooking(fd: FormData) {
   return changed(sb.from('bookings').update({ status: p.data.status }).eq('id', p.data.id).select('id'), fd, `Booking ${p.data.status}.`)
 }
 
-export async function assignBooking(fd: FormData) {
-  const p = z.object({ id: uuid, staff: z.union([uuid, z.literal('')]) }).safeParse(Object.fromEntries(fd))
-  if (!p.success) return back(dash(fd), 'err', 'Invalid request.')
-  const { sb } = await session()
-  return changed(sb.from('bookings').update({ assigned_to: p.data.staff || null }).eq('id', p.data.id).select('id'), fd, 'Assignment saved.')
-}
-
 export async function setOrder(fd: FormData) {
   const p = z.object({ id: uuid, op: z.enum(['fulfill', 'refund']) }).safeParse(Object.fromEntries(fd))
   if (!p.success) return back(dash(fd), 'err', 'Invalid request.')
   const { sb } = await session()
   const { data: o } = await sb.from('orders').select('org_id, status').eq('id', p.data.id).maybeSingle()
-  // Order status is finance-critical: only a verified owner/admin server action or Stripe webhook may change it.
-  if (!o || !(await hasRole(sb, o.org_id, 'owner', 'admin'))) return back(dash(fd), 'err', 'You do not have permission for that.')
+  // Order status is finance-critical: only this store's verified owner or the Stripe webhook may change it.
+  if (!o || !(await hasRole(sb, o.org_id, 'owner'))) return back(dash(fd), 'err', 'You do not have permission for that.')
 
   if (p.data.op === 'fulfill') {
     if (o.status !== 'paid') return back(dash(fd), 'err', 'Only paid orders can be fulfilled.')
@@ -313,19 +306,6 @@ export async function setOrder(fd: FormData) {
     fd,
     'Refunded.',
   )
-}
-
-export async function setMember(fd: FormData) {
-  const p = z.object({ org_id: uuid, email, role: z.enum(['admin', 'staff', 'customer', 'remove']) }).safeParse(Object.fromEntries(fd))
-  if (!p.success) return back(dash(fd), 'err', 'Enter a valid email and role.')
-  const { sb } = await session()
-  if (!(await hasRole(sb, p.data.org_id, 'owner'))) return back(dash(fd), 'err', 'Only owners manage the team.')
-  const { data: target } = await createAdmin().from('profiles').select('id').eq('email', p.data.email).maybeSingle()
-  if (!target) return back(dash(fd), 'err', 'That person needs to sign up first.')
-  const q = p.data.role === 'remove'
-    ? sb.from('org_members').delete().eq('org_id', p.data.org_id).eq('user_id', target.id).select('user_id')
-    : sb.from('org_members').upsert({ org_id: p.data.org_id, user_id: target.id, role: p.data.role }, { onConflict: 'org_id,user_id' }).select('user_id')
-  return changed(q, fd, 'Team updated.')
 }
 
 export async function upgrade(fd: FormData) {

@@ -10,7 +10,7 @@ const SITE = () => (process.env.SITE_URL ?? '').replace(/\/$/, '')
 const SHOP_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9-]*\.myshopify\.com$/
 
 export async function GET(request: NextRequest) {
-  // A cross-site navigation must not initiate an account-linking flow for an authenticated admin.
+  // A cross-site navigation must not initiate an account-linking flow for an authenticated user.
   const site = SITE()
   const origin = request.headers.get('origin')
   const fetchSite = request.headers.get('sec-fetch-site')
@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
   if (!user) return NextResponse.redirect(new URL('/login?next=%2Fdashboard', request.url))
 
   const { data: membership } = await sb.from('org_members').select('role').eq('org_id', orgId).eq('user_id', user.id).maybeSingle()
-  if (!membership || !['owner', 'admin'].includes(membership.role)) {
+  if (!membership || membership.role !== 'owner') {
     return NextResponse.redirect(new URL('/dashboard?shopify=forbidden', request.url))
   }
 

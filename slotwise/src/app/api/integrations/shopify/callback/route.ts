@@ -69,7 +69,7 @@ export async function GET(request: NextRequest) {
   const { data: { user } } = await sb.auth.getUser()
   if (!user || user.id !== context.userId) return fail(request, 'session_changed', context.orgSlug)
   const { data: membership } = await sb.from('org_members').select('role').eq('org_id', context.orgId).eq('user_id', user.id).maybeSingle()
-  if (!membership || !['owner', 'admin'].includes(membership.role)) return fail(request, 'forbidden', context.orgSlug)
+  if (!membership || membership.role !== 'owner') return fail(request, 'forbidden', context.orgSlug)
 
   let apiKey = ''
   let apiSecret = ''
@@ -102,8 +102,8 @@ export async function GET(request: NextRequest) {
     return fail(request, 'token_response_invalid', context.orgSlug)
   }
 
-  const admin = createAdmin()
-  const { error } = await admin.from('shopify_connections').upsert({
+  const serviceClient = createAdmin()
+  const { error } = await serviceClient.from('shopify_connections').upsert({
     org_id: context.orgId,
     shop_domain: shop,
     access_token_encrypted: encryptShopifyToken(token.access_token),
@@ -139,11 +139,11 @@ export async function GET(request: NextRequest) {
     const failed = !response.ok || !!result.errors?.length ||
       topics.some((topic) => (result.data?.[topic]?.userErrors?.length ?? 0) > 0)
     if (failed) {
-      await admin.from('shopify_connections').delete().eq('org_id', context.orgId)
+      await serviceClient.from('shopify_connections').delete().eq('org_id', context.orgId)
       return fail(request, 'privacy_webhooks_failed', context.orgSlug)
     }
   } catch {
-    await admin.from('shopify_connections').delete().eq('org_id', context.orgId)
+    await serviceClient.from('shopify_connections').delete().eq('org_id', context.orgId)
     return fail(request, 'privacy_webhooks_failed', context.orgSlug)
   }
 
