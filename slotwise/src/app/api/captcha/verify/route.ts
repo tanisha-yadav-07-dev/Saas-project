@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { readBoundedText } from '@/lib/request-body'
 import { createAdmin, createClient } from '@/lib/server'
 
 export const runtime = 'nodejs'
@@ -41,8 +42,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Human verification is not configured. Please contact the site owner.' }, { status: 503 })
   }
 
+  if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
+    return NextResponse.json({ error: 'Invalid verification request.' }, { status: 415 })
+  }
+  const rawBody = await readBoundedText(request, 4096)
+  if (!rawBody) return NextResponse.json({ error: 'Invalid verification request.' }, { status: 400 })
+
   let body: unknown
-  try { body = await request.json() } catch {
+  try { body = JSON.parse(rawBody) } catch {
     return NextResponse.json({ error: 'Invalid verification request.' }, { status: 400 })
   }
 
