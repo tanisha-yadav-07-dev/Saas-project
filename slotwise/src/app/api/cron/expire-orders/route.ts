@@ -36,17 +36,25 @@ export async function GET(request: Request) {
     if (order.stripe_session_id) {
       try {
         let checkout = await getStripe().checkout.sessions.retrieve(order.stripe_session_id)
-        if (checkout.payment_status === 'paid' || checkout.status === 'complete') {
+        if (checkout.payment_status === 'paid') {
           deferred++
           continue
         }
-        if (checkout.status === 'open') {
+        if (checkout.status === 'complete') {
+          const paymentIntentId = typeof checkout.payment_intent === 'string'
+            ? checkout.payment_intent
+            : checkout.payment_intent?.id
+          if (!paymentIntentId) { deferred++; continue }
+          const intent = await getStripe().paymentIntents.retrieve(paymentIntentId)
+          if (intent.status !== 'canceled') { deferred++; continue }
+        } else if (checkout.status === 'open') {
           checkout = await getStripe().checkout.sessions.expire(order.stripe_session_id)
         }
-        if (checkout.status !== 'expired' || checkout.payment_status === 'paid') {
+        if (checkout.status !== 'expired' && checkout.status !== 'complete') {
           deferred++
           continue
         }
+        if (checkout.payment_status === 'paid') { deferred++; continue }
       } catch {
         // If Stripe cannot be reached or status cannot be verified, keep the stock reserved.
         deferred++
