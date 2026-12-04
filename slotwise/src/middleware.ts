@@ -1,4 +1,5 @@
 import { createServerClient } from '@supabase/ssr'
+import { protectIncoming } from '@/lib/arcjet'
 import { NextResponse, type NextRequest } from 'next/server'
 
 function applySecurityHeaders(response: NextResponse, contentSecurityPolicy: string) {
@@ -10,6 +11,15 @@ function applySecurityHeaders(response: NextResponse, contentSecurityPolicy: str
 // The middleware must live beside src/app so Next.js discovers it.
 // A per-request nonce authorizes Next.js hydration scripts without unsafe-inline.
 export async function middleware(request: NextRequest) {
+  // Arcjet is deliberately the first request-path security decision, before auth refresh or app logic.
+  const protection = await protectIncoming(request, 'app')
+  if (!protection.allowed) {
+    return NextResponse.json(
+      { error: protection.code === 'rate_limited' ? 'Too many requests.' : 'Request could not be authorized.' },
+      { status: protection.status, headers: { 'Cache-Control': 'no-store', 'Retry-After': protection.retryAfter ?? '60' } },
+    )
+  }
+
   const nonce = btoa(crypto.randomUUID())
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
   let supabaseOrigin = ''
