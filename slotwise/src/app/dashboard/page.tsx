@@ -180,7 +180,7 @@ async function loadAdmin(sb: SB, org: string) {
     sb.from('products').select('*').eq('org_id', org).eq('is_archived', false).order('created_at', { ascending: false }),
     sb.from('resources').select('*').eq('org_id', org).eq('is_archived', false).order('created_at', { ascending: false }),
     sb.from('bookings').select('*, resources(name)').eq('org_id', org).order('start_time', { ascending: false }).limit(50),
-    sb.from('orders').select('id,status,total_cents,currency,created_at').eq('org_id', org).order('created_at', { ascending: false }).limit(50),
+    sb.rpc('admin_orders', { p_org: org }),
     sb.from('team').select('*').eq('org_id', org),
   ])
   return {
