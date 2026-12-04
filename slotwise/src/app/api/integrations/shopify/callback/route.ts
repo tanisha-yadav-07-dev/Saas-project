@@ -69,7 +69,7 @@ export async function GET(request: NextRequest) {
   const { data: { user } } = await sb.auth.getUser()
   if (!user || user.id !== context.userId) return fail(request, 'session_changed', context.orgSlug)
   const { data: membership } = await sb.from('org_members').select('role').eq('org_id', context.orgId).eq('user_id', user.id).maybeSingle()
-  if (!membership || !['owner', 'admin'].includes(membership.role)) return fail(request, 'forbidden', context.orgSlug)
+  if (!membership || membership.role !== 'owner') return fail(request, 'forbidden', context.orgSlug)
 
   let apiKey = ''
   let apiSecret = ''
