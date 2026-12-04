@@ -56,6 +56,15 @@ const BLOCKED_PATTERNS = [
 const isBlockedRequest = (messages: Array<{ role: 'user' | 'assistant'; content: string }>) =>
   messages.some((message) => message.role === 'user' && BLOCKED_PATTERNS.some((pattern) => pattern.test(message.content)))
 
+const SECRET_PATTERNS = [
+  /\b(?:sk_live_|sk_test_|rk_live_|rk_test_|whsec_|gsk_|ghp_|gho_|github_pat_|xox[baprs]-|AIza)[A-Za-z0-9_-]{12,}\b/i,
+  /\bAKIA[0-9A-Z]{16}\b/,
+  /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/,
+  /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
+]
+const containsCredentialMaterial = (messages: Array<{ role: 'user' | 'assistant'; content: string }>) =>
+  messages.some((message) => message.role === 'user' && SECRET_PATTERNS.some((pattern) => pattern.test(message.content)))
+
 const POLISH_INSTRUCTION = ` When the user asks you to polish or professionalize a draft, preserve its meaning and return only the improved message, without a preface or quotation marks.`
 
 const jsonError = (error: string, status: number, headers?: HeadersInit) =>
@@ -151,6 +160,7 @@ export async function handleGroqChat(req: Request) {
     return jsonError('Please send a valid message.', 400)
   }
 
+  if (containsCredentialMaterial(messages)) return jsonError('Please remove API keys, access tokens and private keys before sending.', 400)
   if (isBlockedRequest(messages)) return Response.json({ reply: REFUSAL })
 
   const model = process.env.GROQ_MODEL || 'openai/gpt-oss-20b'
