@@ -75,6 +75,13 @@ export async function clearAuthLoginFailures(emailHash: string) {
   if (error && process.env.NODE_ENV !== 'development') throw new Error('Authentication security store unavailable')
 }
 
+export function getSupabaseAuthCaptchaToken(formData: FormData) {
+  if (process.env.SUPABASE_AUTH_CAPTCHA_ENABLED !== 'true') return null
+  const token = String(formData.get('captchaToken') ?? '')
+  return token && token.length <= 2048 ? token : null
+}
+
+/** Google OAuth does not accept Supabase's captchaToken parameter, so verify its token directly. */
 export async function requireAuthCaptcha(formData: FormData) {
   const token = String(formData.get('captchaToken') ?? '')
   return verifyAuthHuman(token)
