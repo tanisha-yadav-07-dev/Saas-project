@@ -146,7 +146,7 @@ begin
   end if;
 
   perform pg_advisory_xact_lock(4815162342);
-  if (select count(*) from public.mimi_usage where created_at > now() - interval '1 minute') >= 4 then
+  if (select count(*) from public.mimi_usage where created_at > now() - interval '1 minute') >= 60 then
     return 'global_limit';
   end if;
 
