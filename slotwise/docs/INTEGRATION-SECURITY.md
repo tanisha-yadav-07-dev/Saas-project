@@ -17,7 +17,7 @@ Create two separate Arcjet sites in the Arcjet Console:
 
 Arcjet runs before Supabase session refresh in Next middleware. It applies Shield, bot detection, and a per-IP 180 requests / 60 seconds limit. Verified search engines and uptime monitors are allowlisted; other detected bots are denied. Stripe and Shopify webhook routes use a separate Arcjet profile with Shield and a 90 requests / 60 seconds IP limit, but no browser-bot rule because providers deliver signed webhook requests.
 
-The tenant integration-status endpoint adds a second 30 requests / 60 seconds account limit after the signed-in owner/admin and tenant membership have been verified.
+The tenant integration-status endpoint adds a second 30 requests / 60 seconds account limit after the signed-in owner/admin and tenant membership have been verified. Mimi also receives a 30 requests / 60 seconds per-user burst limit before its existing hourly database quota and before any Groq call.
 
 Production and Preview fail closed with HTTP 503 if the appropriate Arcjet key is missing or Arcjet cannot make a decision. Do not deploy until both environment-specific keys are configured.
 
