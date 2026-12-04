@@ -91,7 +91,7 @@ export async function buyMockProduct(fd: FormData) {
   // Demo storefronts are deliberately locked to the Slotwise platform's Stripe TEST account.
   // Never create a sample-store Checkout Session using a live-mode secret.
   let sandboxKeyReady = false
-  try { sandboxKeyReady = getIntegrationMode() === 'sandbox' && getStripeSecretKey().startsWith('sk_test_') } catch { /* fail closed */ }
+  try { sandboxKeyReady = getIntegrationMode() === 'sandbox' && getStripeSecretKey().startsWith('rk_test_') } catch { /* fail closed */ }
   if (process.env.STRIPE_MOCK_CHECKOUT_ENABLED !== 'true' || !sandboxKeyReady || !process.env.SITE_URL) {
     return back(here, 'err', 'Demo checkout is not configured. Add the Slotwise Stripe test key and enable mock checkout.')
   }
