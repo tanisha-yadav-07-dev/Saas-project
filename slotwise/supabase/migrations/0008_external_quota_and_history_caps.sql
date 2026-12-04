@@ -13,15 +13,16 @@ create index if not exists stripe_api_usage_user_action_created_idx
 alter table public.stripe_api_usage enable row level security;
 revoke all on public.stripe_api_usage from public, anon, authenticated;
 
-create or replace function public.consume_stripe_quota(p_action text)
+create or replace function public.consume_stripe_quota(p_user_id uuid, p_action text)
 returns text
 language plpgsql
 security definer
 set search_path = public
 as $$
 declare
-  uid uuid := auth.uid();
+  uid uuid := p_user_id;
 begin
+  if auth.role() <> 'service_role' then raise exception 'FORBIDDEN'; end if;
   if uid is null then raise exception 'AUTH_REQUIRED'; end if;
   if p_action not in ('checkout', 'refund') then raise exception 'INVALID_ACTION'; end if;
 
@@ -52,18 +53,19 @@ begin
   return 'allowed';
 end;
 $$;
-revoke all on function public.consume_stripe_quota(text) from public, anon;
-grant execute on function public.consume_stripe_quota(text) to authenticated;
+revoke all on function public.consume_stripe_quota(uuid, text) from public, anon, authenticated;
+grant execute on function public.consume_stripe_quota(uuid, text) to service_role;
 
 -- Keep Mimi usage rows only long enough to calculate the rolling daily limit.
-create or replace function public.consume_mimi_quota()
+create or replace function public.consume_mimi_quota(p_user_id uuid)
 returns text
 language plpgsql
 security definer
 set search_path = public
-as $$
-declare uid uuid := auth.uid();
+as $
+declare uid uuid := p_user_id;
 begin
+  if auth.role() <> 'service_role' then raise exception 'FORBIDDEN'; end if;
   if uid is null then raise exception 'AUTH_REQUIRED'; end if;
 
   perform pg_advisory_xact_lock(4815162342);
@@ -88,8 +90,8 @@ begin
   return 'allowed';
 end;
 $$;
-revoke all on function public.consume_mimi_quota() from public, anon;
-grant execute on function public.consume_mimi_quota() to authenticated;
+revoke all on function public.consume_mimi_quota(uuid) from public, anon, authenticated;
+grant execute on function public.consume_mimi_quota(uuid) to service_role;
 
 -- Serialize writes per user so concurrent requests cannot race the hourly cap.
 create or replace function public.limit_messages()
