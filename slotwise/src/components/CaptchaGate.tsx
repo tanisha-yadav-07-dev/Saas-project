@@ -15,6 +15,7 @@ declare global {
         theme?: 'light' | 'dark' | 'auto'
       }) => string
       remove: (widgetId: string) => void
+      reset: (widgetId: string) => void
     }
   }
 }
@@ -47,8 +48,7 @@ export default function CaptchaGate({ siteKey, next }: { siteKey: string; next: 
           const result = await response.json().catch(() => ({}))
           if (!response.ok || result.verified !== true) {
             setMessage(result.error ?? 'Verification failed. Please try again.')
-            window.turnstile?.remove(widgetId.current ?? '')
-            widgetId.current = null
+            if (widgetId.current) window.turnstile?.reset(widgetId.current)
             setBusy(false)
             return
           }
@@ -56,7 +56,7 @@ export default function CaptchaGate({ siteKey, next }: { siteKey: string; next: 
         } catch {
           setMessage('Could not reach the verification service. Please try again.')
           setBusy(false)
-          window.turnstile?.reset?.(widgetId.current ?? '')
+          if (widgetId.current) window.turnstile?.reset(widgetId.current)
         }
       },
       'error-callback': () => { setMessage('Verification failed to load. Refresh and try again.') },
