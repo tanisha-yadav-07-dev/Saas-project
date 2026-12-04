@@ -94,24 +94,37 @@ export function getGroqApiKey(): string {
 export function integrationReadiness() {
   const mode = getIntegrationMode()
   const present = (name: string) => !!selectedSecret(name)
+  const valid = (fn: () => unknown) => {
+    try { fn(); return true } catch { return false }
+  }
+  const stripeReady = mode !== null &&
+    valid(getStripeSecretKey) && valid(getStripeWebhookSecret) &&
+    valid(() => getStripePriceId('pro')) && valid(() => getStripePriceId('enterprise'))
+  const shopifyReady = mode !== null &&
+    valid(getShopifyApiKey) && valid(getShopifyApiSecret) &&
+    valid(() => {
+      const decoded = Buffer.from(getShopifyTokenEncryptionKey(), 'base64')
+      if (decoded.length !== 32) throw new Error('Invalid encryption key length')
+    })
+  const groqReady = mode !== null && valid(getGroqApiKey)
+  const arcjetReady = mode !== null && !!getArcjetKey()
   return {
     mode: mode ?? 'not_configured',
-    arcjet: { configured: mode !== null && !!getArcjetKey(), secret: getArcjetKey() ? '••••••••' : '', scope: 'environment' },
+    arcjet: { configured: arcjetReady, secret: arcjetReady ? '••••••••' : '', scope: 'environment' },
     stripe: {
-      configured: mode !== null && present('STRIPE_SECRET_KEY') && present('STRIPE_WEBHOOK_SECRET') &&
-        present('STRIPE_PRICE_PRO') && present('STRIPE_PRICE_ENTERPRISE'),
+      configured: stripeReady,
       secret: present('STRIPE_SECRET_KEY') ? '••••••••' : '',
       webhook: present('STRIPE_WEBHOOK_SECRET') ? '••••••••' : '',
       prices: present('STRIPE_PRICE_PRO') && present('STRIPE_PRICE_ENTERPRISE'),
       scope: 'platform',
     },
     shopify: {
-      configured: mode !== null && present('SHOPIFY_API_KEY') && present('SHOPIFY_API_SECRET') && present('SHOPIFY_TOKEN_ENCRYPTION_KEY'),
+      configured: shopifyReady,
       secret: present('SHOPIFY_API_SECRET') ? '••••••••' : '',
       scope: 'organization_connection',
     },
     groq: {
-      configured: mode !== null && present('GROQ_API_KEY'),
+      configured: groqReady,
       secret: present('GROQ_API_KEY') ? '••••••••' : '',
       quotaProfile: mode === 'sandbox' ? 'sandbox_low_quota' : mode === 'live' ? 'production_quota' : 'disabled',
       scope: 'platform',
