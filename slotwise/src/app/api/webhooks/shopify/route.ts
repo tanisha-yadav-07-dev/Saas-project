@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { createAdmin } from '@/lib/server'
+import { isAllowedShopDomain } from '@/lib/shopify-crypto'
 import { readBoundedText } from '@/lib/request-body'
 
 export const runtime = 'nodejs'
@@ -11,7 +12,7 @@ export async function POST(request: NextRequest) {
   const shop = request.headers.get('x-shopify-shop-domain')?.toLowerCase()
   const topic = request.headers.get('x-shopify-topic')
   const webhookId = request.headers.get('x-shopify-webhook-id')
-  if (!secret || !signature || !shop || !topic || !webhookId || !/^[A-Za-z0-9+/]{43}=$/.test(signature) || !/^[a-z0-9][a-z0-9-]*\\.myshopify\\.com$/.test(shop)) {
+  if (!secret || !signature || !shop || !topic || !webhookId || !/^[A-Za-z0-9+/]{43}=$/.test(signature) || !isAllowedShopDomain(shop)) {
     return NextResponse.json({ error: 'Invalid webhook headers' }, { status: 400 })
   }
 
@@ -28,19 +29,12 @@ export async function POST(request: NextRequest) {
   // without triggering business logic.
   if (topic !== 'app/uninstalled') return new NextResponse(null, { status: 200 })
 
-  const admin = createAdmin()
-  const { error: receiptError } = await admin.from('shopify_webhook_events').insert({
-    webhook_id: webhookId,
-    shop_domain: shop,
-    topic,
+  const { data, error } = await createAdmin().rpc('process_shopify_uninstall', {
+    p_webhook_id: webhookId,
+    p_shop_domain: shop,
+    p_topic: topic,
   })
-  if (receiptError?.code === '23505') return new NextResponse(null, { status: 200 })
-  if (receiptError) return NextResponse.json({ error: 'Webhook processing is temporarily unavailable' }, { status: 503 })
-
-  const { error } = await admin.from('shopify_connections').delete().eq('shop_domain', shop)
-  if (error) {
-    // Remove the receipt so Shopify's retry can safely process the event.
-    await admin.from('shopify_webhook_events').delete().eq('webhook_id', webhookId)
+  if (error || !['processed', 'duplicate'].includes(data)) {
     return NextResponse.json({ error: 'Webhook processing is temporarily unavailable' }, { status: 503 })
   }
 
