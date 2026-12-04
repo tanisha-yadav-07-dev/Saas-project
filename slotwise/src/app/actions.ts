@@ -140,7 +140,7 @@ export async function buy(fd: FormData) {
   const { sb, user } = await session()
   if (!user) return back(`/login?next=${encodeURIComponent(here)}`, 'err', 'Sign in to check out.')
 
-  if (!(await stripeQuota(sb, 'checkout'))) return back(here, 'err', 'Too many checkout attempts. Please wait and try again.')
+  if (!(await stripeQuota(user.id, 'checkout'))) return back(here, 'err', 'Too many checkout attempts. Please wait and try again.')
 
   // Stock is reserved and the price is read inside one DB transaction.
   const { data: orderId, error } = await sb.rpc('check_and_reserve_inventory', {
