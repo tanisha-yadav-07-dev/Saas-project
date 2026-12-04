@@ -36,7 +36,6 @@ export function shopifyHmac(message: string) {
 }
 
 export function signShopifyState(payload: string) {
-  const key = process.env.SHOPIFY_API_SECRET
-  if (!key) throw new Error('SHOPIFY_API_SECRET is not configured')
+  const key = getShopifyApiSecret()
   return createHmac('sha256', key).update(payload).digest('base64url')
 }
