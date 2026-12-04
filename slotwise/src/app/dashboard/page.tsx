@@ -13,7 +13,7 @@ const shopifyMessages: Record<string, string> = {
   connected: 'Shopify authorization completed. Slotwise can now securely access the approved read-only scopes.',
   not_configured: 'Add the Shopify app credentials and token encryption key to the server environment before connecting.',
   invalid_store: 'Enter a valid Shopify myshopify.com store domain.',
-  forbidden: 'Only this store’s owner or an admin can connect Shopify.',
+  forbidden: 'Only this store’s owner can connect Shopify.',
   verification_failed: 'Shopify callback verification failed. Please start the connection again.',
   state_failed: 'The Shopify connection session could not be verified. Please try again.',
   state_expired: 'The Shopify authorization expired. Please start again.',
@@ -53,12 +53,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const org = (Array.isArray(m.organizations) ? m.organizations[0] : m.organizations) as { id: string; slug: string; name: string; currency: string } | undefined
   if (!org) redirect('/dashboard')
   const role: string = m.role
-  const isAdmin = role === 'owner' || role === 'admin'
+  const isStoreOwner = role === 'owner'
   const { data: sub } = await sb.from('subscriptions').select('plan,status').eq('org_id', org.id).single()
   const readOnly = sub?.status !== 'active'
-  const d = isAdmin ? await loadAdmin(sb, org.id) : null
+  const d = isStoreOwner ? await loadStoreWorkspace(sb, org.id) : null
   const staff = role === 'staff' ? await loadStaff(sb, org.id) : null
-  const { data: shopifyConnection } = isAdmin
+  const { data: shopifyConnection } = isStoreOwner
     ? await createAdmin().from('shopify_connections').select('shop_domain,granted_scopes').eq('org_id', org.id).maybeSingle()
     : { data: null }
   const hid = (<><input type="hidden" name="org_id" value={org.id} /><input type="hidden" name="slug" value={org.slug} /></>)
@@ -146,12 +146,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
           {role === 'owner' && (
             <>
-              <div className="panel"><h3>Team</h3>
-                <div className="scroll"><table><thead><tr><th>Email</th><th>Role</th></tr></thead><tbody>{d.team.map((t: any) => <tr key={t.user_id}><td>{t.email}</td><td><Pill s={t.role} /></td></tr>)}</tbody></table></div>
-                <form action={A.setMember} className="row" style={{ marginTop: 14 }}>{hid}
-                  <input name="email" type="email" placeholder="Existing user's email" required />
-                  <select name="role" defaultValue="staff"><option>admin</option><option>staff</option><option>customer</option><option value="remove">remove</option></select><button className="btn sm blue">Apply</button></form>
-              </div>
               <div className="panel"><h3>Billing</h3>
                 <p className="mute small">Plan changes are applied only by the verified Stripe webhook, never by this page.</p>
                 <div className="row">{(['pro', 'enterprise'] as const).map((p) => <form key={p} action={A.upgrade}>{hid}<input type="hidden" name="plan" value={p} /><button className="btn sm red">Pay for {PLANS[p].label}</button></form>)}</div>
@@ -175,18 +169,18 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   )
 }
 
-async function loadAdmin(sb: SB, org: string) {
+async function loadStoreWorkspace(sb: SB, org: string) {
   const [stats, products, resources, bookings, orders, team] = await Promise.all([
     sb.rpc('revenue_summary', { p_org: org }).single(),
     sb.from('products').select('*').eq('org_id', org).eq('is_archived', false).order('created_at', { ascending: false }),
     sb.from('resources').select('*').eq('org_id', org).eq('is_archived', false).order('created_at', { ascending: false }),
     sb.from('bookings').select('*, resources(name)').eq('org_id', org).order('start_time', { ascending: false }).limit(50),
-    sb.rpc('admin_orders', { p_org: org }),
-    sb.from('team').select('*').eq('org_id', org),
+    sb.rpc('store_orders', { p_org: org }),
+    Promise.resolve({ data: [] }),
   ])
   return {
     stats: stats.data as { revenue_cents: number; orders_paid: number; bookings_active: number } | null,
-    products: products.data ?? [], resources: resources.data ?? [], bookings: bookings.data ?? [], orders: orders.data ?? [], team: team.data ?? [],
+    products: products.data ?? [], resources: resources.data ?? [], bookings: bookings.data ?? [], orders: orders.data ?? [],
   }
 }
 
