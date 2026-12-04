@@ -24,7 +24,20 @@ export async function middleware(request: NextRequest) {
   }
 
   const nonce = btoa(crypto.randomUUID())
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const mode = process.env.INTEGRATION_MODE
+  const supabaseUrl = mode === 'sandbox'
+    ? process.env.NEXT_PUBLIC_SUPABASE_URL_SANDBOX
+    : mode === 'live'
+      ? (process.env.NEXT_PUBLIC_SUPABASE_URL_LIVE ?? process.env.NEXT_PUBLIC_SUPABASE_URL)
+      : process.env.NODE_ENV === 'production' ? undefined : process.env.NEXT_PUBLIC_SUPABASE_URL
+  const supabasePublishableKey = mode === 'sandbox'
+    ? process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY_SANDBOX
+    : mode === 'live'
+      ? (process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY_LIVE ?? process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY)
+      : process.env.NODE_ENV === 'production' ? undefined : process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+  if (!supabaseUrl || !supabasePublishableKey) {
+    return NextResponse.json({ error: 'Environment database is not configured.' }, { status: 503, headers: { 'Cache-Control': 'no-store' } })
+  }
   let supabaseOrigin = ''
   let supabaseWebSocketOrigin = ''
 
@@ -75,8 +88,8 @@ export async function middleware(request: NextRequest) {
   )
 
   const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    supabaseUrl,
+    supabasePublishableKey,
     {
       cookies: {
         getAll: () => request.cookies.getAll(),
