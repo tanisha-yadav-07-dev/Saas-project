@@ -10,7 +10,7 @@ alter default privileges for role postgres in schema public revoke all on sequen
 revoke execute on all functions in schema public from public, anon, authenticated;
 
 -- Harden all existing SECURITY DEFINER routines against search_path shadowing.
-do $$
+do $
 declare r record;
 begin
   for r in
@@ -21,7 +21,14 @@ begin
     execute format('alter function %s set search_path = pg_catalog, public', r.signature);
   end loop;
 end
-$$;
+$;
+
+-- Also pin the search path of the non-definer trigger helpers.
+alter function public.guard_member() set search_path = pg_catalog, public;
+alter function public.forbid_mutation() set search_path = pg_catalog, public;
+
+-- btree_gist is relocatable; keep extension objects out of the exposed public schema.
+alter extension btree_gist set schema extensions;
 
 -- Pending inventory reservations expire automatically if checkout is abandoned.
 alter table public.orders add column if not exists expires_at timestamptz;
