@@ -12,7 +12,7 @@ const ciOnlyValues = {
   STRIPE_PRICE_ENTERPRISE_SANDBOX: 'price_ci_enterprise',
   SITE_URL: 'https://slotwise-ci.example',
   NEXT_PUBLIC_TURNSTILE_SITE_KEY: 'ci_turnstile_site',
-  TURNSTILE_SECRET_KEY: 'ci_turnstile_secret',
+  TURNSTILE_SECRET_KEY: 'ci'.repeat(8),
   AUTH_RATE_LIMIT_SECRET: 'ci'.repeat(32),
   SHOPIFY_API_KEY_SANDBOX: 'ci_shopify_key',
   SHOPIFY_API_SECRET_SANDBOX: 'ci'.repeat(24),
