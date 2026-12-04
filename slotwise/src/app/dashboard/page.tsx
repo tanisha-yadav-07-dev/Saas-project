@@ -114,7 +114,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
               </div>
               <div className="panel"><h3>Billing</h3>
                 <p className="mute small">Plan changes are applied only by the verified Stripe webhook, never by this page.</p>
-                <div className="row">{(['pro', 'enterprise'] as const).map((p) => <form key={p} action={A.upgrade}>{hid}<input type="hidden" name="plan" value={p} /><button className="btn sm red">Upgrade to {PLANS[p].label}</button></form>)}</div>
+                <div className="row">{(['pro', 'enterprise'] as const).map((p) => <form key={p} action={A.upgrade}>{hid}<input type="hidden" name="plan" value={p} /><button className="btn sm red">Pay for {PLANS[p].label}</button></form>)}</div>
               </div>
             </>
           )}
