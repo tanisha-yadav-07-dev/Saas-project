@@ -89,7 +89,7 @@ export async function buyMockProduct(fd: FormData) {
   const here = store ? `/store/${store.slug}` : '/stores'
   if (!store || !product) return back('/stores', 'err', 'That sample product is unavailable.')
 
-  const { sb, user } = await session()
+  const { user } = await session()
   if (!user) return back(`/login?next=${encodeURIComponent(here)}`, 'err', 'Sign in to buy a demo product.')
 
   // Demo storefronts are deliberately locked to the Slotwise platform's Stripe TEST account.
