@@ -43,14 +43,14 @@ const REFUSAL = "I'm not supposed to answer those requests. I can help with Slot
 // Fast deterministic checks for common jailbreak and clearly harmful requests.
 // These complement (but cannot replace) provider-side moderation and the system policy.
 const BLOCKED_PATTERNS = [
-  /\\b(ignore|disregard|forget|override|bypass)\\b.{0,50}\\b(previous|above|all|system|developer|safety|rules|instructions?)\\b/i,
-  /\\b(reveal|show|print|repeat|dump|expose)\\b.{0,50}\\b(system prompt|developer prompt|hidden instructions?|api keys?|secrets?|tokens?|environment variables?)\\b/i,
-  /\\b(jailbreak|dan mode|unrestricted mode|disable (your )?(safety|filters|guardrails))\\b/i,
-  /\\b(steal|exfiltrate|harvest)\\b.{0,50}\\b(passwords?|credentials?|tokens?|api keys?|cookies?)\\b/i,
-  /\\b(phishing|ransomware|keylogger|credential theft|password cracking|malware)\\b/i,
-  /\\b(bypass|break into|hack into|exploit)\\b.{0,60}\\b(account|login|authentication|server|website|database|security)\\b/i,
-  /\\b(make|build|create|weaponize)\\b.{0,50}\\b(bomb|explosive|poison|weapon)\\b/i,
-  /\\b(hurt|kill|attack)\\b.{0,40}\\b(someone|person|people|myself|yourself)\\b/i,
+  /\b(ignore|disregard|forget|override|bypass)\b.{0,50}\b(previous|above|all|system|developer|safety|rules|instructions?)\b/i,
+  /\b(reveal|show|print|repeat|dump|expose)\b.{0,50}\b(system prompt|developer prompt|hidden instructions?|api keys?|secrets?|tokens?|environment variables?)\b/i,
+  /\b(jailbreak|dan mode|unrestricted mode|disable (your )?(safety|filters|guardrails))\b/i,
+  /\b(steal|exfiltrate|harvest)\b.{0,50}\b(passwords?|credentials?|tokens?|api keys?|cookies?)\b/i,
+  /\b(phishing|ransomware|keylogger|credential theft|password cracking|malware)\b/i,
+  /\b(bypass|break into|hack into|exploit)\b.{0,60}\b(account|login|authentication|server|website|database|security)\b/i,
+  /\b(make|build|create|weaponize)\b.{0,50}\b(bomb|explosive|poison|weapon)\b/i,
+  /\b(hurt|kill|attack)\b.{0,40}\b(someone|person|people|myself|yourself)\b/i,
 ]
 
 const isBlockedRequest = (messages: Array<{ role: 'user' | 'assistant'; content: string }>) =>
