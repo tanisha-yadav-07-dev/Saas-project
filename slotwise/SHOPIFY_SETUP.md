@@ -45,6 +45,8 @@ Apply the repository migrations to the Supabase project used by Slotwise, in ord
 1. `supabase/migrations/0001_init.sql`
 2. `supabase/migrations/0002_members.sql`
 3. `supabase/migrations/0003_shopify_connections.sql`
+4. `supabase/migrations/0004_atomic_mimi_quota.sql`
+5. `supabase/migrations/0005_lock_order_status.sql`
 
 The Shopify connection table is intentionally inaccessible to `anon` and `authenticated`; only server-side service-role code can read or write encrypted credentials. Confirm that the project is the one referenced by Slotwise's server environment before applying migrations.
 
