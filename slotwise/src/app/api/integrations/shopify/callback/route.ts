@@ -139,11 +139,11 @@ export async function GET(request: NextRequest) {
     const failed = !response.ok || !!result.errors?.length ||
       topics.some((topic) => (result.data?.[topic]?.userErrors?.length ?? 0) > 0)
     if (failed) {
-      await admin.from('shopify_connections').delete().eq('org_id', context.orgId)
+      await serviceClient.from('shopify_connections').delete().eq('org_id', context.orgId)
       return fail(request, 'privacy_webhooks_failed', context.orgSlug)
     }
   } catch {
-    await admin.from('shopify_connections').delete().eq('org_id', context.orgId)
+    await serviceClient.from('shopify_connections').delete().eq('org_id', context.orgId)
     return fail(request, 'privacy_webhooks_failed', context.orgSlug)
   }
 
