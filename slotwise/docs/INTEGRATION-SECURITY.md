@@ -21,6 +21,8 @@ The tenant integration-status endpoint adds a second 30 requests / 60 seconds ac
 
 Production and Preview fail closed with HTTP 503 if the appropriate Arcjet key is missing or Arcjet cannot make a decision. Do not deploy until both environment-specific keys are configured.
 
+Arcjet request protection sends request metadata (including IP address, headers, host/path/query and the hashed custom rate-limit characteristic) to Arcjet for decisions. Mimi's sensitive-information scan is local and does not send prompt text to Arcjet. Cloud prompt-injection analysis remains disabled unless separately approved.
+
 ## Vercel environment mapping
 
 The project now has:
