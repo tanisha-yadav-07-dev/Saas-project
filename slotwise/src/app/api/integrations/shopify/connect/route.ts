@@ -10,10 +10,12 @@ const SHOP_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9-]*\.myshopify\.com$/
 
 export async function GET(request: NextRequest) {
   // A cross-site navigation must not initiate an account-linking flow for an authenticated admin.
-  if (request.headers.get('sec-fetch-site') === 'cross-site') {
+  const site = SITE()
+  const origin = request.headers.get('origin')
+  const fetchSite = request.headers.get('sec-fetch-site')
+  if ((origin && site && origin !== new URL(site).origin) || (fetchSite && fetchSite !== 'same-origin')) {
     return NextResponse.redirect(new URL('/dashboard?shopify=forbidden', request.url))
   }
-  const site = SITE()
   const apiKey = process.env.SHOPIFY_API_KEY
   const apiSecret = process.env.SHOPIFY_API_SECRET
   if (!site || !apiKey || !apiSecret) {
