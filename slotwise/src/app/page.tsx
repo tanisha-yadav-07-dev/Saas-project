@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { createClient } from '@/lib/server'
-import { PLANS } from '@/lib/util'\nimport { MOCK_STORES } from '@/lib/mock-stores'
+import { PLANS } from '@/lib/util'
+import { MOCK_STORES } from '@/lib/mock-stores'
 import * as A from './actions'
 
 const LAYERS = [
