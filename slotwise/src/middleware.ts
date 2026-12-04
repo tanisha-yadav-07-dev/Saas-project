@@ -74,7 +74,7 @@ export async function middleware(request: NextRequest) {
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
     `connect-src 'self' ${supabaseOrigin} ${supabaseWebSocketOrigin} https://api.stripe.com https://challenges.cloudflare.com`,
-    "frame-src 'self' https://checkout.stripe.com https://js.stripe.com",
+    "frame-src 'self' https://checkout.stripe.com https://js.stripe.com https://challenges.cloudflare.com",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self' https://checkout.stripe.com",
