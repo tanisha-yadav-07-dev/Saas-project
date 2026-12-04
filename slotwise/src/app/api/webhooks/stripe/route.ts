@@ -1,5 +1,7 @@
 import type Stripe from 'stripe'
 import { createAdmin, getStripe } from '@/lib/server'
+import { protectIncoming } from '@/lib/arcjet'
+import { getStripeWebhookSecret } from '@/lib/integration-secrets'
 
 export const runtime = 'nodejs'
 
@@ -15,12 +17,15 @@ async function must(q: PromiseLike<{ error: { message: string } | null }>) {
 }
 
 export async function POST(req: Request) {
-  // 1. Authenticate the sender: HMAC over the RAW body with the endpoint secret.
+  const protection = await protectIncoming(req, 'webhook')
+  if (!protection.allowed) return new Response('webhook temporarily unavailable', { status: protection.status })
+
+  // 1. Authenticate the sender: HMAC over the RAW body with the selected environment's endpoint secret.
   const sig = req.headers.get('stripe-signature')
   if (!sig) return new Response('missing signature', { status: 400 })
   let event: Stripe.Event
   try {
-    event = getStripe().webhooks.constructEvent(await req.text(), sig, process.env.STRIPE_WEBHOOK_SECRET!)
+    event = getStripe().webhooks.constructEvent(await req.text(), sig, getStripeWebhookSecret())
   } catch {
     return new Response('invalid signature', { status: 400 })
   }
