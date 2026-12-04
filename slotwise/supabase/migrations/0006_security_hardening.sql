@@ -23,6 +23,16 @@ begin
 end
 $$;
 
+-- Pending inventory reservations expire automatically if checkout is abandoned.
+alter table public.orders add column if not exists expires_at timestamptz;
+create index if not exists orders_pending_expiry_idx
+  on public.orders (expires_at) where status = 'pending';
+
+-- Backfill existing legacy pending rows with a conservative expiry window.
+update public.orders
+   set expires_at = created_at + interval '45 minutes'
+ where status = 'pending' and expires_at is null;
+
 -- Server-only inventory reservation. The browser-facing user JWT can no longer call this.
 drop function if exists public.check_and_reserve_inventory(uuid, jsonb);
 create function public.check_and_reserve_inventory(p_org uuid, p_items jsonb, p_user uuid)
@@ -74,8 +84,8 @@ begin
     raise exception 'INVALID: total quantity must be between 1 and 20';
   end if;
 
-  insert into public.orders (org_id, user_id, total_cents, currency)
-  values (p_org, p_user, 0, currency_code)
+  insert into public.orders (org_id, user_id, total_cents, currency, expires_at)
+  values (p_org, p_user, 0, currency_code, now() + interval '35 minutes')
   returning id into order_id;
 
   for item in
