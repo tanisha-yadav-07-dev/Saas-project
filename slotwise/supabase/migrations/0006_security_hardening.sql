@@ -378,4 +378,15 @@ grant execute on function public.check_and_reserve_inventory(uuid, jsonb, uuid) 
 grant execute on function public.cancel_pending_order(uuid) to service_role;
 grant execute on function public.consume_mimi_quota(uuid, text) to service_role;
 
+-- Idempotency ledger for Shopify mandatory privacy and uninstall webhooks.
+create table if not exists public.shopify_webhook_events (
+  id text primary key,
+  shop_domain text not null,
+  topic text not null,
+  received_at timestamptz not null default now()
+);
+alter table public.shopify_webhook_events enable row level security;
+revoke all on public.shopify_webhook_events from public, anon, authenticated;
+grant all on public.shopify_webhook_events to service_role;
+
 commit;
