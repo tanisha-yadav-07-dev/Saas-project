@@ -37,7 +37,7 @@ as $$
 declare
   order_id uuid;
   currency_code char(3);
-  total_cents bigint := 0;
+  v_total_cents bigint := 0;
   total_quantity integer := 0;
   line_count integer := 0;
   item record;
@@ -102,15 +102,15 @@ begin
     insert into public.order_items (order_id, product_id, quantity, unit_cents)
     values (order_id, item.product_id, item.qty, unit_price);
 
-    total_cents := total_cents + (unit_price::bigint * item.qty);
+    v_total_cents := v_total_cents + (unit_price::bigint * item.qty);
     line_count := line_count + 1;
-    if total_cents > 2147483647 then
+    if v_total_cents > 2147483647 then
       raise exception 'INVALID: cart total exceeds the supported payment limit';
     end if;
   end loop;
 
   if line_count = 0 then raise exception 'INVALID: empty cart'; end if;
-  update public.orders set total_cents = total_cents::integer where id = order_id;
+  update public.orders set total_cents = v_total_cents::integer where id = order_id;
   return order_id;
 end;
 $$;
