@@ -33,18 +33,30 @@ export async function POST(req: Request) {
 
   try {
     switch (event.type) {
-      case 'checkout.session.completed': {
+      case 'checkout.session.completed':
+      case 'checkout.session.async_payment_succeeded': {
         const s = event.data.object as Stripe.Checkout.Session
         if (s.mode === 'payment' && s.payment_status === 'paid' && s.metadata?.order_id &&
             s.client_reference_id === s.metadata.order_id && s.currency) {
           const pi = typeof s.payment_intent === 'string' ? s.payment_intent : s.payment_intent?.id ?? null
           if (!pi) throw new Error('Paid checkout session has no payment intent')
-          await must(db.from('orders').update({ status: 'paid', stripe_payment_intent: pi })
+          const paid = await db.from('orders').update({ status: 'paid', stripe_payment_intent: pi })
             .eq('id', s.metadata.order_id)
             .eq('stripe_session_id', s.id)
             .eq('status', 'pending')
             .eq('currency', s.currency.toUpperCase())
-            .eq('total_cents', s.amount_total ?? -1))
+            .eq('total_cents', s.amount_total ?? -1)
+            .select('id').maybeSingle()
+          if (paid.error) throw new Error('Could not mark verified payment as paid')
+          if (!paid.data) {
+            const existing = await db.from('orders').select('id,status,stripe_payment_intent')
+              .eq('id', s.metadata.order_id).eq('stripe_session_id', s.id).maybeSingle()
+            if (existing.error || !existing.data ||
+                !['paid', 'fulfilled'].includes(existing.data.status) ||
+                existing.data.stripe_payment_intent !== pi) {
+              throw new Error('Paid Checkout Session does not match a pending stored order')
+            }
+          }
         }
         break
       }
