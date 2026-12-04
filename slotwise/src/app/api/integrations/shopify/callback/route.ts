@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
   const shop = params.get('shop')?.toLowerCase() ?? ''
   const code = params.get('code')
   const state = params.get('state') ?? ''
-  if (!SHOP_PATTERN.test(shop) || !isAllowedShopDomain(shop) || !code || !state || !validCallbackHmac(params)) return fail(request, 'verification_failed')
+  if (!SHOP_PATTERN.test(shop) || !isAllowedShopDomain(shop) || !code || code.length > 1024 || !state || state.length > 4096 || !validCallbackHmac(params)) return fail(request, 'verification_failed')
 
   const cookieState = request.cookies.get('slotwise_shopify_oauth')?.value
   if (!cookieState || !safeEqual(cookieState, state)) return fail(request, 'state_failed')
@@ -100,6 +100,7 @@ export async function GET(request: NextRequest) {
         expiring: '1',
       }),
       cache: 'no-store',
+      signal: AbortSignal.timeout(8000),
     })
     if (!response.ok) return fail(request, 'token_exchange_failed', context.orgSlug)
     token = await response.json() as TokenResponse
