@@ -48,7 +48,10 @@ export async function GET(request: NextRequest) {
     nonce,
   })).toString('base64url')
   const state = `${payload}.${signShopifyState(payload)}`
-  const { error: stateError } = await createAdmin().from('shopify_oauth_states').insert({
+  const admin = createAdmin()
+  const { error: cleanupError } = await admin.from('shopify_oauth_states').delete().lt('expires_at', new Date().toISOString())
+  if (cleanupError) return NextResponse.redirect(new URL('/dashboard?shopify=temporarily_unavailable', request.url))
+  const { error: stateError } = await admin.from('shopify_oauth_states').insert({
     nonce_hash: hashShopifyNonce(nonce),
     org_id: org.id,
     user_id: user.id,
