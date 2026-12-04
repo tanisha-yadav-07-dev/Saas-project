@@ -82,7 +82,7 @@ export async function sendMessage(fd: FormData) {
 }
 
 export async function requestSession(fd: FormData) {
-  const p = z.object({ id: pid, start: z.string().datetime(), note: z.string().trim().max(500).optional() }).safeParse(Object.fromEntries(fd))
+  const p = z.object({ id: pid, start: z.iso.datetime(), note: z.string().trim().max(500).optional() }).safeParse(Object.fromEntries(fd))
   if (!p.success) return back('/booking', 'err', 'Pick a valid date and time.')
   const here = `/booking/${p.data.id}`
   const { sb, user } = await session()
