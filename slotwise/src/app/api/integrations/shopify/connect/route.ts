@@ -37,6 +37,7 @@ export async function GET(request: NextRequest) {
   const payload = Buffer.from(JSON.stringify({
     orgId: org.id,
     orgSlug: org.slug,
+    shop,
     userId: user.id,
     expiresAt: Date.now() + 10 * 60 * 1000,
     nonce: randomBytes(24).toString('base64url'),
