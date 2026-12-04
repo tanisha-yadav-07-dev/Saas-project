@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { back, explain, session } from '@/lib/act'
 import { createAdmin, createClient, getStripe } from '@/lib/server'
+import { MOCK_STORES } from '@/lib/mock-stores'
 import { safeNext, toCents } from '@/lib/util'
 
 const SITE = () => process.env.SITE_URL ?? 'http://localhost:3000'
@@ -75,6 +76,56 @@ export async function signOut() {
 }
 
 // ───────────── storefront ─────────────
+export async function buyMockProduct(fd: FormData) {
+  const slug = String(fd.get('slug') ?? '')
+  const productId = String(fd.get('product') ?? '')
+  const store = MOCK_STORES.find((item) => item.slug === slug)
+  const product = store?.products.find((item) => item.id === productId)
+  const here = store ? `/store/${store.slug}` : '/stores'
+  if (!store || !product) return back('/stores', 'err', 'That sample product is unavailable.')
+
+  const { user } = await session()
+  if (!user) return back(`/login?next=${encodeURIComponent(here)}`, 'err', 'Sign in to buy a demo product.')
+
+  // Demo storefronts are deliberately locked to the Slotwise platform's Stripe TEST account.
+  // Never create a sample-store Checkout Session using a live-mode secret.
+  if (process.env.STRIPE_MOCK_CHECKOUT_ENABLED !== 'true' ||
+      !process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_') ||
+      !process.env.SITE_URL) {
+    return back(here, 'err', 'Demo checkout is not configured. Add the Slotwise Stripe test key and enable mock checkout.')
+  }
+
+  try {
+    const checkout = await getStripe().checkout.sessions.create({
+      mode: 'payment',
+      customer_email: user.email,
+      client_reference_id: `mock:${store.slug}:${product.id}`,
+      metadata: {
+        checkout_type: 'slotwise_mock_store',
+        mock_store_slug: store.slug,
+        mock_product_id: product.id,
+        buyer_user_id: user.id,
+      },
+      line_items: [{
+        quantity: 1,
+        price_data: {
+          currency: store.currency.toLowerCase(),
+          unit_amount: product.amount,
+          product_data: { name: `${store.name} — ${product.name}`, description: product.description },
+        },
+      }],
+      success_url: `${SITE()}${here}?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${SITE()}${here}?checkout=cancelled`,
+    })
+    if (!checkout.url) return back(here, 'err', 'Stripe did not return a checkout link.')
+    redirect(checkout.url)
+  } catch (error) {
+    // Next.js redirect() throws a control-flow error; allow that redirect to reach the framework.
+    if (error && typeof error === 'object' && 'digest' in error && String((error as { digest?: string }).digest).startsWith('NEXT_REDIRECT')) throw error
+    return back(here, 'err', 'Stripe test checkout could not be started. Check the test key and account currency settings.')
+  }
+}
+
 export async function buy(fd: FormData) {
   const here = `/store/${slugOf(fd)}`
   const p = z.object({ org_id: uuid, product: uuid, qty: z.coerce.number().int().min(1).max(20) }).safeParse(Object.fromEntries(fd))
@@ -205,7 +256,7 @@ export async function setOrder(fd: FormData) {
 }
 
 export async function setMember(fd: FormData) {
-  const p = z.object({ org_id: uuid, email, role: z.enum(['admin', 'staff', 'customer', 'remove']) }).safeParse(Object.fromEntries(fd))
+  const p = z.object({ org_id: uuid, email, role: z.enum(['admin', 'staff', 'customer', 'remove') }).safeParse(Object.fromEntries(fd))
   if (!p.success) return back(dash(fd), 'err', 'Enter a valid email and role.')
   const { sb } = await session()
   if (!(await hasRole(sb, p.data.org_id, 'owner'))) return back(dash(fd), 'err', 'Only owners manage the team.')
