@@ -43,7 +43,7 @@ export async function readAccountIntegrationStatus(accountId: string, request: R
       .select('shop_domain,granted_scopes,access_token_expires_at,refresh_token_encrypted,refresh_token_expires_at')
       .eq('org_id', accountId)
       .maybeSingle(),
-    admin.from('subscriptions')
+    serviceClient.from('subscriptions')
       .select('plan,status')
       .eq('org_id', accountId)
       .maybeSingle(),
