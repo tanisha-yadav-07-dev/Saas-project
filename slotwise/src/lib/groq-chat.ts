@@ -69,9 +69,11 @@ export async function handleGroqChat(req: Request) {
       ...parsed.data.history.slice(-7),
       { role: 'user', content: parsed.data.message },
     ]
+  } else if (legacy?.success) {
+    messages = legacy.data.messages.slice(-8)
+    if (legacy.data.mode === 'polish') systemPrompt += POLISH_INSTRUCTION
   } else {
-    messages = legacy!.data.messages.slice(-8)
-    if (legacy!.data.mode === 'polish') systemPrompt += POLISH_INSTRUCTION
+    return jsonError('Please send a valid message.', 400)
   }
 
   const model = process.env.GROQ_MODEL || 'openai/gpt-oss-20b'
