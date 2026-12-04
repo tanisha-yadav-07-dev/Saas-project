@@ -1,7 +1,7 @@
 import 'server-only'
 import arcjet, { detectBot, fixedWindow, shield } from '@arcjet/next'
 
-type ProtectionProfile = 'app' | 'webhook'
+type ProtectionProfile = 'app' | 'webhook' | 'auth'
 type ProtectionResult =
   | { allowed: true }
   | { allowed: false; status: 403 | 429 | 503; code: 'not_authorized' | 'rate_limited' | 'security_unavailable'; retryAfter?: string }
@@ -42,6 +42,19 @@ const webhookProtection = key
     })
   : null
 
+// Login and signup get a much tighter IP budget in addition to the persistent per-email failure lockout.
+const authProtection = key
+  ? arcjet({
+      key,
+      characteristics: ['ip.src'],
+      rules: [
+        shield({ mode: 'LIVE' }),
+        detectBot({ mode: 'LIVE', allow: [] }),
+        fixedWindow({ mode: 'LIVE', window: '60s', max: 10 }),
+      ],
+    })
+  : null
+
 const accountProtection = key
   ? arcjet({
       key,
@@ -73,7 +86,7 @@ function denied(decision: { reason: { isRateLimit(): boolean } }): ProtectionRes
  * Production and preview fail closed when Arcjet is not configured or unavailable.
  */
 export async function protectIncoming(request: Request, profile: ProtectionProfile = 'app'): Promise<ProtectionResult> {
-  const client = profile === 'webhook' ? webhookProtection : appProtection
+  const client = profile === 'webhook' ? webhookProtection : profile === 'auth' ? authProtection : appProtection
   if (!client) {
     return process.env.NODE_ENV === 'production'
       ? { allowed: false, status: 503, code: 'security_unavailable', retryAfter: '60' }

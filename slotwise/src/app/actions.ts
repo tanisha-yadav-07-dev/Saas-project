@@ -7,6 +7,7 @@ import { createAdmin, createClient, getStripe } from '@/lib/server'
 import { MOCK_STORES } from '@/lib/mock-stores'
 import { safeNext, toCents } from '@/lib/util'
 import { getIntegrationMode, getStripePriceId, getStripeSecretKey, getStripeWebhookSecret } from '@/lib/integration-secrets'
+import { authIdentityHash, reserveAuthLoginAttempt, clearAuthLoginFailures, recordAuthLoginFailure, requireAuthCaptcha, getSupabaseAuthCaptchaToken } from '@/lib/auth-security'
 
 const SITE = () => process.env.SITE_URL ?? 'http://localhost:3000'
 const uuid = z.string().uuid()
@@ -35,12 +36,13 @@ const email = z.string().trim().toLowerCase().email().max(254)
 
 export async function googleSignIn(fd: FormData) {
   const next = safeNext(fd.get('next'), '/booking')
+  if (!(await requireAuthCaptcha(fd))) return back(`/login?next=${encodeURIComponent(next)}`, 'err', 'Complete human verification before continuing.')
   const sb = await createClient()
   const { data, error } = await sb.auth.signInWithOAuth({
     provider: 'google',
     options: { redirectTo: `${SITE()}/auth/callback?next=${encodeURIComponent(next)}` },
   })
-  if (error || !data.url) return back(`/login?next=${encodeURIComponent(next)}`, 'err', 'Google sign-in is unavailable right now. Please use email and password.')
+  if (error || !data.url) return back(`/login?next=${encodeURIComponent(next)}`, 'err', 'Google sign-in is unavailable right now. Please try again.')
   redirect(data.url)
 }
 
@@ -48,26 +50,60 @@ export async function signIn(fd: FormData) {
   const next = safeNext(fd.get('next'), '/booking')
   const here = `/login?next=${encodeURIComponent(next)}`
   const p = z.object({ email, password: z.string().min(1).max(72) }).safeParse(Object.fromEntries(fd))
-  if (!p.success) return back(here, 'err', 'Enter your email and password.')
+  if (!p.success) return back(here, 'err', 'Enter a valid email and password.')
+  const captchaToken = getSupabaseAuthCaptchaToken(fd)
+  if (!captchaToken) return back(here, 'err', 'Human verification is unavailable. Please try again later.')
+
+  const identityHash = authIdentityHash(p.data.email)
+  const status = await reserveAuthLoginAttempt(identityHash)
+  if (!status.allowed) return back(here, 'err', 'Too many unsuccessful sign-in attempts. Try again in 15 minutes.')
+
   const sb = await createClient()
-  const { error } = await sb.auth.signInWithPassword(p.data)
-  if (error) return back(here, 'err', 'Invalid email or password.')
+  const { error } = await sb.auth.signInWithPassword({ ...p.data, options: { captchaToken } })
+  if (error) {
+    // Count only rejected credentials. CAPTCHA failures, provider outages and rate limits must not lock out a real user.
+    if (error.code === 'invalid_credentials') {
+      try {
+        await recordAuthLoginFailure(identityHash)
+      } catch {
+        return back(here, 'err', 'Sign-in is temporarily unavailable. Please try again later.')
+      }
+      return back(here, 'err', 'Invalid email or password. After three unsuccessful attempts, sign-in is temporarily paused for 15 minutes.')
+    }
+    return back(here, 'err', 'Sign-in could not be completed. Verify your email or try again later.')
+  }
+
+  try {
+    await clearAuthLoginFailures(identityHash)
+  } catch {
+    await sb.auth.signOut()
+    return back(here, 'err', 'Sign-in is temporarily unavailable. Please try again later.')
+  }
   redirect(next)
 }
 
 export async function signUp(fd: FormData) {
   const next = safeNext(fd.get('next'), '/booking')
-  const here = `/login?next=${encodeURIComponent(next)}`
-  const p = z.object({ email, password: z.string().min(10).max(72) }).safeParse(Object.fromEntries(fd))
-  if (!p.success) return back(here, 'err', 'Use a valid email and a password of at least 10 characters.')
+  const here = `/login?mode=signup&next=${encodeURIComponent(next)}`
+  const p = z.object({ email, password: z.string().min(12).max(72) }).safeParse(Object.fromEntries(fd))
+  if (!p.success) return back(here, 'err', 'Use a valid email and a password between 12 and 72 characters.')
+  const captchaToken = getSupabaseAuthCaptchaToken(fd)
+  if (!captchaToken) return back(here, 'err', 'Human verification is unavailable. Please try again later.')
+
   const sb = await createClient()
   const { data, error } = await sb.auth.signUp({
     ...p.data,
-    options: { emailRedirectTo: `${SITE()}/auth/callback?next=${encodeURIComponent(next)}` },
+    options: { emailRedirectTo: `${SITE()}/auth/callback?next=${encodeURIComponent(next)}`, captchaToken },
   })
-  if (error) return back(here, 'err', 'Could not create that account.')
-  if (data.session) redirect(next)
-  return back(here, 'ok', 'Check your inbox to confirm your email.')
+  if (error) return back(here, 'err', 'Could not create that account. Check the details or try again later.')
+
+  // Never leave an unverified email with an active application session.
+  if (data.session && !data.user?.email_confirmed_at) {
+    await sb.auth.signOut()
+    return back(here, 'ok', 'Check your inbox and verify your email before signing in.')
+  }
+  if (data.session && data.user?.email_confirmed_at) redirect(next)
+  return back(here, 'ok', 'Check your inbox to confirm your email before signing in.')
 }
 
 export async function signOut() {
