@@ -83,3 +83,16 @@ Arcjet's cloud prompt-injection detector is intentionally not enabled in this ro
 ## Current rollout blocker
 
 The repository code and Vercel mode selectors do not create provider credentials. Before the Preview app can be used, create a separate Supabase Sandbox project and configure its three sandbox variables, plus the Arcjet Sandbox key and sandbox provider keys. Before Production is redeployed with this code, add the Arcjet Live key and the new Live Stripe/Groq credentials; the existing unsuffixed Stripe/Groq keys are deliberately not used as a fallback.
+
+
+## Login, signup and session protection
+
+- Login and signup require a Cloudflare Turnstile challenge. The server verifies each token directly with Cloudflare, checks the expected hostname and action, enforces a short token age, and rejects missing/invalid tokens. CAPTCHA is required for Google OAuth initiation as well as email/password flows. If Turnstile is unavailable or its server secret is missing, authentication fails closed.
+- Add `NEXT_PUBLIC_TURNSTILE_SITE_KEY` to Vercel as a public site key and `TURNSTILE_SECRET_KEY` as a server-only secret for the matching Preview and Production hostnames. Never expose or commit the secret key. Create separate Turnstile widgets/hostnames for local, Preview and Production where practical.
+- Arcjet applies Shield, bot detection and a strict 10 requests / 60 seconds IP limit to the login route, in addition to the global application limit.
+- Email/password login tracks failed attempts using HMAC-hashed email identifiers. Three consecutive failed password attempts within 15 minutes trigger a 15-minute temporary lockout. A successful login clears the counter. The lockout table is inaccessible to browser roles; only server-side service-role RPCs can read or change it. A Supabase migration `0007_auth_login_lockout.sql` must be applied before activating this code. The per-IP Arcjet limit complements the per-account lockout.
+- Sign-up passwords must be at least 12 characters (maximum 72 bytes/characters accepted by the current validation). Email verification must be enabled in Supabase Auth settings; the app does not treat an unverified signup as an authenticated session.
+- Supabase SSR sessions are stored in HttpOnly, Secure (Production), SameSite=Lax cookies. The server calls Supabase `auth.getUser()` to validate the current user rather than trusting decoded client JWT claims. Do not put secrets or sensitive profile data in JWT custom claims.
+- In Supabase Auth settings, keep refresh-token rotation enabled, keep reuse detection enabled, and set access-token lifetime to 3600 seconds (or lower if the product's refresh behavior is tested). Enable email confirmations and configure the email redirect allow-list to the exact application domains. These are provider-dashboard controls and must be checked in both Preview and Production projects.
+- Middleware adds HSTS in Production, nosniff, frame denial, a restrictive CSP and a Permissions-Policy. Turnstile's script/frame/connect origins are explicitly allow-listed.
+- The database migration is intentionally not applied automatically by this PR. Apply it to the isolated Preview database first, validate lockout and recovery behavior, then apply it to Production during the coordinated release after the prerequisite security migrations.
