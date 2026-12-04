@@ -42,6 +42,8 @@ The existing unsuffixed Supabase variables are accepted only as a temporary Prod
 
 Generate each Shopify encryption key independently using `openssl rand -base64 32`. Keep the keys in a password manager or secret manager, not in Git.
 
+Arcjet's cloud prompt-injection detector is intentionally not enabled in this rollout: that feature sends the prompt text to Arcjet for analysis. Mimi keeps its existing server-side system policy and deterministic blocked-pattern checks, while the added sensitive-information detector runs locally. Enable cloud prompt analysis only after explicitly approving that prompt-text data flow.
+
 ## Provider blast-radius controls
 
 ### Stripe
