@@ -7,7 +7,7 @@ import { createAdmin, createClient, getStripe } from '@/lib/server'
 import { MOCK_STORES } from '@/lib/mock-stores'
 import { safeNext, toCents } from '@/lib/util'
 import { getIntegrationMode, getStripePriceId, getStripeSecretKey, getStripeWebhookSecret } from '@/lib/integration-secrets'
-import { authIdentityHash, authLoginStatus, clearAuthLoginFailures, recordAuthLoginFailure, requireAuthCaptcha } from '@/lib/auth-security'
+import { authIdentityHash, reserveAuthLoginAttempt, clearAuthLoginFailures, recordAuthLoginFailure, requireAuthCaptcha } from '@/lib/auth-security'
 
 const SITE = () => process.env.SITE_URL ?? 'http://localhost:3000'
 const uuid = z.string().uuid()
@@ -54,7 +54,7 @@ export async function signIn(fd: FormData) {
   if (!(await requireAuthCaptcha(fd))) return back(here, 'err', 'Complete human verification before signing in.')
 
   const identityHash = authIdentityHash(p.data.email)
-  const status = await authLoginStatus(identityHash)
+  const status = await reserveAuthLoginAttempt(identityHash)
   if (!status.allowed) return back(here, 'err', 'Too many unsuccessful sign-in attempts. Try again in 15 minutes.')
 
   const sb = await createClient()
