@@ -17,20 +17,20 @@ jobs:
       run:
         working-directory: slotwise
     env:
-      NEXT_PUBLIC_SUPABASE_URL: https://slotwise-ci.supabase.co
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
-      SUPABASE_SECRET_KEY: sb_secret_ci_placeholder
-      ARCJET_KEY: ajkey_ci_placeholder
+      NEXT_PUBLIC_SUPABASE_URL_SANDBOX: https://slotwise-ci.supabase.co
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY_SANDBOX: sb_publishable_ci_placeholder
+      SUPABASE_SECRET_KEY_SANDBOX: sb_secret_ci_placeholder
+      ARCJET_KEY_SANDBOX: ajkey_ci_placeholder
       INTEGRATION_MODE: sandbox
-      STRIPE_SECRET_KEY_SANDBOX: sk_test_ci_placeholder
+      STRIPE_SECRET_KEY_SANDBOX: rk_test_ci_placeholder
       STRIPE_WEBHOOK_SECRET_SANDBOX: whsec_ci_placeholder
       STRIPE_PRICE_PRO_SANDBOX: price_ci_pro
       STRIPE_PRICE_ENTERPRISE_SANDBOX: price_ci_enterprise
       SITE_URL: https://slotwise-ci.example
-      SHOPIFY_API_KEY: ci-placeholder
-      SHOPIFY_API_SECRET: ci-placeholder
-      SHOPIFY_TOKEN_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
-      GROQ_API_KEY: ci-placeholder
+      SHOPIFY_API_KEY_SANDBOX: ci-placeholder
+      SHOPIFY_API_SECRET_SANDBOX: ci-placeholder
+      SHOPIFY_TOKEN_ENCRYPTION_KEY_SANDBOX: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      GROQ_API_KEY_SANDBOX: ci-placeholder
     steps:
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
