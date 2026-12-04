@@ -6,7 +6,7 @@ import { back, explain, session } from '@/lib/act'
 import { createAdmin, createClient, getStripe } from '@/lib/server'
 import { MOCK_STORES } from '@/lib/mock-stores'
 import { safeNext, toCents } from '@/lib/util'
-import { getIntegrationMode, getStripePriceId, getStripeSecretKey } from '@/lib/integration-secrets'
+import { getIntegrationMode, getStripePriceId, getStripeSecretKey, getStripeWebhookSecret } from '@/lib/integration-secrets'
 
 const SITE = () => process.env.SITE_URL ?? 'http://localhost:3000'
 const uuid = z.string().uuid()
@@ -133,6 +133,11 @@ export async function buy(fd: FormData) {
   if (!p.success) return back(here, 'err', 'Invalid request.')
   const { sb, user } = await session()
   if (!user) return back(`/login?next=${encodeURIComponent(here)}`, 'err', 'Sign in to check out.')
+
+  // Validate the selected environment's payment and webhook credentials before reserving stock.
+  try { getStripeSecretKey(); getStripeWebhookSecret() } catch {
+    return back(here, 'err', 'Secure checkout is not configured for this environment.')
+  }
 
   // Stock is reserved and the price is read inside one DB transaction.
   const { data: orderId, error } = await createAdmin().rpc('check_and_reserve_inventory', {
@@ -297,6 +302,7 @@ export async function upgrade(fd: FormData) {
   try {
     price = getStripePriceId(p.data.plan)
     getStripeSecretKey()
+    getStripeWebhookSecret()
     billingReady = !!price && !!process.env.SITE_URL
   } catch { /* missing or wrong-mode credentials disable billing */ }
   if (!billingReady) {
