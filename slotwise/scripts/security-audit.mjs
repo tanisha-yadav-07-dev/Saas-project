@@ -1,7 +1,5 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import path from 'node:path'
-
 const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' })
   .split('\0')
   .filter(Boolean)
@@ -13,6 +11,10 @@ for (const file of envFiles) violations.push(`Tracked environment/secret file: $
 const sourceFiles = files.filter((file) =>
   file.startsWith('slotwise/src/') &&
   /\.(?:[cm]?[jt]sx?)$/.test(file)
+)
+const textFiles = files.filter((file) =>
+  /\.(?:[cm]?[jt]sx?|mjs|json|ya?ml|md|example)$/.test(file) ||
+  file.endsWith('/.env.example')
 )
 
 const secretPatterns = [
@@ -34,13 +36,13 @@ const hardcodedSecretAssignment = /\b(?:[A-Z0-9_]*(?:API_KEY|API_SECRET|ACCESS_T
 const unsafeOutput = /\b(?:console|logger|log)\s*\.\s*(?:log|info|warn|error|debug|trace)\s*\(|\bprocess\s*\.\s*(?:stdout|stderr)\s*\.\s*write\s*\(|\butil\s*\.\s*debuglog\s*\(/
 const unsafeErrorSerialization = /\b(?:JSON\s*\.\s*stringify\s*\(\s*(?:err|error|exception|request|response|headers|config)|(?:err|error|exception)\s*\.\s*(?:message|stack))\b/
 
-for (const file of sourceFiles) {
+for (const file of textFiles) {
   const content = readFileSync(file, 'utf8')
   const lines = content.split(/\r?\n/)
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
-    if (unsafeOutput.test(line)) violations.push(`${file}:${i + 1}: direct runtime logging is prohibited`)
-    if (unsafeErrorSerialization.test(line)) violations.push(`${file}:${i + 1}: raw error/request serialization is prohibited`)
+    if (file.startsWith('slotwise/src/') && unsafeOutput.test(line)) violations.push(`${file}:${i + 1}: direct runtime logging is prohibited`)
+    if (file.startsWith('slotwise/src/') && unsafeErrorSerialization.test(line)) violations.push(`${file}:${i + 1}: raw error/request serialization is prohibited`)
     if (secretPatterns.some((pattern) => pattern.test(line)) || hardcodedSecretAssignment.test(line)) {
       violations.push(`${file}:${i + 1}: possible hard-coded credential detected`)
     }
