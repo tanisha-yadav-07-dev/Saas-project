@@ -2,6 +2,7 @@ import 'server-only'
 import { createHmac } from 'node:crypto'
 import { z } from 'zod'
 import { createAdmin, createClient } from '@/lib/server'
+import { getGroqApiKey } from '@/lib/integration-secrets'
 
 export const runtime = 'nodejs'
 
@@ -106,8 +107,8 @@ export async function handleGroqChat(req: Request) {
   if (!messages.length) return jsonError('Please send a valid message.', 400)
   if (isBlockedRequest(messages)) return Response.json({ reply: REFUSAL })
 
-  const key = process.env.GROQ_API_KEY
-  if (!key) return jsonError('Chat is not configured yet. Add the Groq API key on the server.', 503)
+  let key = ''
+  try { key = getGroqApiKey() } catch { return jsonError('Chat is not configured for this environment.', 503) }
 
   // Hash the trusted edge IP with a server secret; never persist the raw address.
   const forwarded = req.headers.get('x-vercel-forwarded-for') ?? req.headers.get('x-forwarded-for') ?? ''
