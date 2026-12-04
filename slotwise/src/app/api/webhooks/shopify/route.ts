@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Invalid webhook headers' }, { status: 400 })
   }
 
-  if (!/^[a-z0-9][a-z0-9-]*\\.myshopify\\.com$/.test(shop)) {
+  if (!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(shop)) {
     return NextResponse.json({ error: 'Invalid shop domain' }, { status: 400 })
   }
 
