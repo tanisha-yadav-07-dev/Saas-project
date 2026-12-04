@@ -1,6 +1,6 @@
 import './globals.css'
 import { DM_Sans } from 'next/font/google'
-import { cookies } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import Mimi from '@/components/Mimi'
 import Nav from '@/components/Nav'
 import Onboarding from '@/components/Onboarding'
@@ -12,6 +12,8 @@ const font = DM_Sans({ subsets: ['latin'], display: 'swap' })
 export const metadata = { title: 'slotwise.', description: 'Find the right professional and request a time that works for you.' }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const requestHeaders = await headers()
+  const nonce = requestHeaders.get('x-nonce') ?? undefined
   const raw = (await cookies()).get('cookie_consent')?.value
   const consent = raw === 'all' || raw === 'essential_only' ? raw : undefined
 
@@ -32,7 +34,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {user && !onboarded && <Onboarding defaultName={me?.full_name ?? ''} />}
         <CookieBanner initial={consent} />
         {/* Third-party analytics exist in the page only after explicit consent, decided on the server. */}
-        {consent === 'all' && process.env.ANALYTICS_SRC && <script defer src={process.env.ANALYTICS_SRC} />}
+        {consent === 'all' && process.env.ANALYTICS_SRC && <script nonce={nonce} defer src={process.env.ANALYTICS_SRC} />}
       </body>
     </html>
   )
