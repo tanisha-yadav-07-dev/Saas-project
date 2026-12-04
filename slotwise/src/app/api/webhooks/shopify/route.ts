@@ -39,6 +39,10 @@ export async function POST(request: NextRequest) {
       await admin.from('shopify_webhook_events').delete().eq('id', webhookId)
       return NextResponse.json({ error: 'Could not process shop deletion' }, { status: 500 })
     }
+    if (topic === 'shop/redact') {
+      const { error: logError } = await admin.from('shopify_webhook_events').delete().eq('shop_domain', shop)
+      if (logError) return NextResponse.json({ error: 'Could not complete shop redaction' }, { status: 500 })
+    }
   } else if (!['customers/data_request', 'customers/redact'].includes(topic)) {
     await admin.from('shopify_webhook_events').delete().eq('id', webhookId)
     return NextResponse.json({ error: 'Unsupported webhook topic' }, { status: 400 })
