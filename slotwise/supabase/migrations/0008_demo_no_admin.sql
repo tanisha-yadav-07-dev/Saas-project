@@ -18,6 +18,13 @@ alter table public.org_members
 -- Remove any stale staff assignments; the demo has no staff/team feature.
 update public.bookings set assigned_to = null where assigned_to is not null;
 
+-- Remove legacy team/staff projections and their helper routines from the demo API.
+drop view if exists public.team;
+drop view if exists public.assigned_bookings;
+drop view if exists public.order_fulfillment;
+drop function if exists public.order_item_count(uuid);
+drop function if exists public.validate_booking_assignment() cascade;
+
 -- The old admin_orders RPC is replaced with an explicitly tenant-owner-scoped projection.
 drop function if exists public.admin_orders(uuid);
 create or replace function public.store_orders(p_org uuid)
