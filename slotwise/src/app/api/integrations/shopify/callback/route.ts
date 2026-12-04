@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createHmac } from 'node:crypto'
 import { createClient, createAdmin } from '@/lib/server'
-import { encryptShopifyToken, safeEqual, signShopifyState } from '@/lib/shopify-crypto'
+import { allowedShopifyScopes, encryptShopifyToken, hashShopifyNonce, isAllowedShopDomain, safeEqual, signShopifyState } from '@/lib/shopify-crypto'
 
 export const runtime = 'nodejs'
 
@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
   const shop = params.get('shop')?.toLowerCase() ?? ''
   const code = params.get('code')
   const state = params.get('state') ?? ''
-  if (!SHOP_PATTERN.test(shop) || !code || !state || !validCallbackHmac(params)) return fail(request, 'verification_failed')
+  if (!SHOP_PATTERN.test(shop) || !isAllowedShopDomain(shop) || !code || !state || !validCallbackHmac(params)) return fail(request, 'verification_failed')
 
   const cookieState = request.cookies.get('slotwise_shopify_oauth')?.value
   if (!cookieState || !safeEqual(cookieState, state)) return fail(request, 'state_failed')
@@ -67,6 +67,19 @@ export async function GET(request: NextRequest) {
   if (!user || user.id !== context.userId) return fail(request, 'session_changed', context.orgSlug)
   const { data: membership } = await sb.from('org_members').select('role').eq('org_id', context.orgId).eq('user_id', user.id).maybeSingle()
   if (!membership || !['owner', 'admin'].includes(membership.role)) return fail(request, 'forbidden', context.orgSlug)
+
+  const { data: consumedState, error: consumeError } = await createAdmin()
+    .from('shopify_oauth_states')
+    .update({ consumed_at: new Date().toISOString() })
+    .eq('nonce_hash', hashShopifyNonce(context.nonce))
+    .eq('org_id', context.orgId)
+    .eq('user_id', user.id)
+    .eq('shop_domain', shop)
+    .is('consumed_at', null)
+    .gt('expires_at', new Date().toISOString())
+    .select('nonce_hash')
+    .maybeSingle()
+  if (consumeError || !consumedState) return fail(request, 'state_replayed', context.orgSlug)
 
   const apiKey = process.env.SHOPIFY_API_KEY
   const apiSecret = process.env.SHOPIFY_API_SECRET
@@ -94,7 +107,14 @@ export async function GET(request: NextRequest) {
     return fail(request, 'token_exchange_failed', context.orgSlug)
   }
 
-  if (!token.access_token || !token.refresh_token || !token.expires_in || !token.refresh_token_expires_in) {
+  let requestedScopes: string[]
+  try { requestedScopes = allowedShopifyScopes() } catch {
+    return fail(request, 'invalid_scopes', context.orgSlug)
+  }
+  const grantedScopes = (token.scope ?? '').split(',').map((scope) => scope.trim()).filter(Boolean)
+  if (!token.access_token || !token.refresh_token || !token.expires_in || !token.refresh_token_expires_in ||
+      requestedScopes.some((scope) => !grantedScopes.includes(scope)) ||
+      grantedScopes.some((scope) => !requestedScopes.includes(scope))) {
     return fail(request, 'token_response_invalid', context.orgSlug)
   }
 
@@ -112,17 +132,52 @@ export async function GET(request: NextRequest) {
   }, { onConflict: 'org_id' })
   if (error) return fail(request, 'save_failed', context.orgSlug)
 
-  // Subscribe to uninstall so revoked integrations are removed promptly.
+  // Ensure an uninstall webhook is registered; do not silently claim success if Shopify rejects it.
   try {
-    await fetch(`https://${shop}/admin/api/${process.env.SHOPIFY_API_VERSION ?? '2026-10'}/graphql.json`, {
+    const endpoint = `https://${shop}/admin/api/${process.env.SHOPIFY_API_VERSION ?? '2026-10'}/graphql.json`
+    const headers = { 'content-type': 'application/json', 'X-Shopify-Access-Token': token.access_token }
+    const existingResponse = await fetch(endpoint, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'X-Shopify-Access-Token': token.access_token },
+      headers,
       body: JSON.stringify({
-        query: 'mutation { webhookSubscriptionCreate(topic: APP_UNINSTALLED, webhookSubscription: {callbackUrl: "' + site + '/api/webhooks/shopify", format: JSON}) { userErrors { field message } webhookSubscription { id } } }',
+        query: 'query { webhookSubscriptions(first: 10, topics: [APP_UNINSTALLED]) { nodes { id callbackUrl } } }',
       }),
       cache: 'no-store',
+      signal: AbortSignal.timeout(8000),
     })
-  } catch { /* Connection is saved; webhook can be configured after credentials/setup are corrected. */ }
+    if (!existingResponse.ok) throw new Error('Shopify webhook lookup failed')
+    const existingData = await existingResponse.json() as {
+      data?: { webhookSubscriptions?: { nodes?: Array<{ id: string; callbackUrl: string }> } }
+      errors?: unknown[]
+    }
+    if (existingData.errors?.length) throw new Error('Shopify webhook lookup failed')
+    const callbackUrl = `${site}/api/webhooks/shopify`
+    const exists = existingData.data?.webhookSubscriptions?.nodes?.some((item) => item.callbackUrl === callbackUrl)
+    if (!exists) {
+      const createResponse = await fetch(endpoint, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          query: 'mutation CreateUninstallWebhook($topic: WebhookSubscriptionTopic!, $webhookSubscription: WebhookSubscriptionInput!) { webhookSubscriptionCreate(topic: $topic, webhookSubscription: $webhookSubscription) { userErrors { field message } webhookSubscription { id } } }',
+          variables: {
+            topic: 'APP_UNINSTALLED',
+            webhookSubscription: { callbackUrl, format: 'JSON' },
+          },
+        }),
+        cache: 'no-store',
+        signal: AbortSignal.timeout(8000),
+      })
+      if (!createResponse.ok) throw new Error('Shopify webhook registration failed')
+      const created = await createResponse.json() as {
+        data?: { webhookSubscriptionCreate?: { userErrors?: Array<{ message: string }>; webhookSubscription?: { id: string } | null } }
+      }
+      const result = created.data?.webhookSubscriptionCreate
+      if (!result?.webhookSubscription?.id || result.userErrors?.length) throw new Error('Shopify webhook registration failed')
+    }
+  } catch {
+    await admin.from('shopify_connections').delete().eq('org_id', context.orgId)
+    return fail(request, 'webhook_setup_failed', context.orgSlug)
+  }
 
   return fail(request, 'connected', context.orgSlug)
 }
