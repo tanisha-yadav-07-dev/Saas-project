@@ -1,4 +1,6 @@
 -- Bound provider usage and persisted user-message storage.
+-- Remove the old authenticated-callable overload so clients cannot burn the shared quota directly.
+drop function if exists public.consume_mimi_quota();
 -- The authenticated app can only consume quotas through SECURITY DEFINER RPCs;
 -- raw usage tables remain inaccessible to anon/authenticated clients.
 
