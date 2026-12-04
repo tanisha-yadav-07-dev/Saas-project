@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/server'
-import { signShopifyState } from '@/lib/shopify-crypto'
+import { createAdmin, createClient } from '@/lib/server'
+import { allowedShopifyScopes, hashShopifyNonce, isAllowedShopDomain, signShopifyState } from '@/lib/shopify-crypto'
 
 export const runtime = 'nodejs'
 
@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
 
   const orgId = request.nextUrl.searchParams.get('org')
   const shop = request.nextUrl.searchParams.get('shop')?.trim().toLowerCase()
-  if (!orgId || !shop || !SHOP_PATTERN.test(shop)) {
+  if (!orgId || !shop || !SHOP_PATTERN.test(shop) || !isAllowedShopDomain(shop)) {
     return NextResponse.redirect(new URL('/dashboard?shopify=invalid_store', request.url))
   }
 
@@ -34,20 +34,33 @@ export async function GET(request: NextRequest) {
   const { data: org } = await sb.from('organizations').select('id,slug').eq('id', orgId).maybeSingle()
   if (!org) return NextResponse.redirect(new URL('/dashboard?shopify=invalid_store', request.url))
 
+  let scopes: string[]
+  try { scopes = allowedShopifyScopes() } catch {
+    return NextResponse.redirect(new URL('/dashboard?shopify=invalid_scopes', request.url))
+  }
+
+  const nonce = randomBytes(24).toString('base64url')
   const payload = Buffer.from(JSON.stringify({
     orgId: org.id,
     orgSlug: org.slug,
     userId: user.id,
     expiresAt: Date.now() + 10 * 60 * 1000,
-    nonce: randomBytes(24).toString('base64url'),
+    nonce,
   })).toString('base64url')
   const state = `${payload}.${signShopifyState(payload)}`
-  const scopes = (process.env.SHOPIFY_SCOPES ?? 'read_products,read_orders,read_inventory')
-    .split(',').map((scope) => scope.trim()).filter(Boolean).join(',')
+  const { error: stateError } = await createAdmin().from('shopify_oauth_states').insert({
+    nonce_hash: hashShopifyNonce(nonce),
+    org_id: org.id,
+    user_id: user.id,
+    shop_domain: shop,
+    expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+  })
+  if (stateError) return NextResponse.redirect(new URL('/dashboard?shopify=temporarily_unavailable', request.url))
+  const scopeParam = scopes.join(',')
 
   const authorize = new URL(`https://${shop}/admin/oauth/authorize`)
   authorize.searchParams.set('client_id', apiKey)
-  authorize.searchParams.set('scope', scopes)
+  authorize.searchParams.set('scope', scopeParam)
   authorize.searchParams.set('redirect_uri', `${site}/api/integrations/shopify/callback`)
   authorize.searchParams.set('state', state)
 
