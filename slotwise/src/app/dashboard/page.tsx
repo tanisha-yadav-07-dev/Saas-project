@@ -80,7 +80,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             {shopifyConnection?.granted_scopes && <p className="mute small">Approved scopes: {shopifyConnection.granted_scopes}</p>}
             <form method="get" action="/api/integrations/shopify/connect" className="row" style={{ marginTop: 12 }}>
               <input type="hidden" name="org" value={org.id} />
-              <input name="shop" type="text" placeholder="your-store.myshopify.com" required pattern="[A-Za-z0-9][A-Za-z0-9-]*\\.myshopify\\.com" aria-label="Shopify store domain" />
+              <input name="shop" type="text" placeholder="your-store.myshopify.com" required pattern="[A-Za-z0-9][A-Za-z0-9-]*\.myshopify\.com" aria-label="Shopify store domain" />
               <button className="btn sm blue">Connect Shopify</button>
             </form>
             <p className="mute small">Read-only access is requested. Your Shopify credentials are encrypted and never sent to the browser. Product and order importing is a separate next step.</p>
