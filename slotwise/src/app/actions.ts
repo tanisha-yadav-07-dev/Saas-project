@@ -240,19 +240,30 @@ export async function setOrder(fd: FormData) {
   const p = z.object({ id: uuid, op: z.enum(['fulfill', 'refund']) }).safeParse(Object.fromEntries(fd))
   if (!p.success) return back(dash(fd), 'err', 'Invalid request.')
   const { sb } = await session()
-  if (p.data.op === 'fulfill') {
-    return changed(sb.from('orders').update({ status: 'fulfilled' }).eq('id', p.data.id).eq('status', 'paid').select('id'), fd, 'Marked fulfilled.')
-  }
   const { data: o } = await sb.from('orders').select('org_id, stripe_payment_intent, status').eq('id', p.data.id).maybeSingle()
-  // Customers can read their own order, so check the role before touching Stripe.
+  // Order status is finance-critical: only a verified owner/admin server action or Stripe webhook may change it.
   if (!o || !(await hasRole(sb, o.org_id, 'owner', 'admin'))) return back(dash(fd), 'err', 'You do not have permission for that.')
+
+  if (p.data.op === 'fulfill') {
+    if (o.status !== 'paid') return back(dash(fd), 'err', 'Only paid orders can be fulfilled.')
+    return changed(
+      createAdmin().from('orders').update({ status: 'fulfilled' }).eq('id', p.data.id).eq('status', 'paid').select('id'),
+      fd,
+      'Marked fulfilled.',
+    )
+  }
+
   if (!o.stripe_payment_intent || !['paid', 'fulfilled'].includes(o.status)) return back(dash(fd), 'err', 'Only paid orders can be refunded.')
   try {
     await getStripe().refunds.create({ payment_intent: o.stripe_payment_intent }, { idempotencyKey: `refund-${p.data.id}` })
   } catch {
     return back(dash(fd), 'err', 'Stripe could not process the refund.')
   }
-  return changed(sb.from('orders').update({ status: 'refunded' }).eq('id', p.data.id).in('status', ['paid', 'fulfilled']).select('id'), fd, 'Refunded.')
+  return changed(
+    createAdmin().from('orders').update({ status: 'refunded' }).eq('id', p.data.id).in('status', ['paid', 'fulfilled']).select('id'),
+    fd,
+    'Refunded.',
+  )
 }
 
 export async function setMember(fd: FormData) {
