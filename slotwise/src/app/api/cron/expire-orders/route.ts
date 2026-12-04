@@ -59,5 +59,12 @@ export async function GET(request: Request) {
     else released++
   }
 
+  // Keep operational ledgers bounded; these rows contain identifiers, not customer payloads.
+  await Promise.all([
+    db.from('stripe_events').delete().lt('received_at', new Date(Date.now() - 90 * 864e5).toISOString()),
+    db.from('shopify_webhook_events').delete().lt('received_at', new Date(Date.now() - 90 * 864e5).toISOString()),
+    db.from('mimi_usage').delete().lt('created_at', new Date(Date.now() - 30 * 864e5).toISOString()),
+  ])
+
   return Response.json({ checked: orders?.length ?? 0, released, deferred })
 }
