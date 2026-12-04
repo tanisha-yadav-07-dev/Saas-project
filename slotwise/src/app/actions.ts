@@ -6,6 +6,7 @@ import { back, explain, session } from '@/lib/act'
 import { createAdmin, createClient, getStripe } from '@/lib/server'
 import { MOCK_STORES } from '@/lib/mock-stores'
 import { safeNext, toCents } from '@/lib/util'
+import { getIntegrationMode, getStripePriceId, getStripeSecretKey } from '@/lib/integration-secrets'
 
 const SITE = () => process.env.SITE_URL ?? 'http://localhost:3000'
 const uuid = z.string().uuid()
@@ -89,9 +90,9 @@ export async function buyMockProduct(fd: FormData) {
 
   // Demo storefronts are deliberately locked to the Slotwise platform's Stripe TEST account.
   // Never create a sample-store Checkout Session using a live-mode secret.
-  if (process.env.STRIPE_MOCK_CHECKOUT_ENABLED !== 'true' ||
-      !process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_') ||
-      !process.env.SITE_URL) {
+  let sandboxKeyReady = false
+  try { sandboxKeyReady = getIntegrationMode() === 'sandbox' && getStripeSecretKey().startsWith('sk_test_') } catch { /* fail closed */ }
+  if (process.env.STRIPE_MOCK_CHECKOUT_ENABLED !== 'true' || !sandboxKeyReady || !process.env.SITE_URL) {
     return back(here, 'err', 'Demo checkout is not configured. Add the Slotwise Stripe test key and enable mock checkout.')
   }
 
@@ -291,9 +292,14 @@ export async function upgrade(fd: FormData) {
   if (!p.success) return back(dash(fd), 'err', 'Invalid request.')
   const { sb, user } = await session()
   if (!user || !(await hasRole(sb, p.data.org_id, 'owner'))) return back(dash(fd), 'err', 'Only owners manage billing.')
-  const price = p.data.plan === 'pro' ? process.env.STRIPE_PRICE_PRO : process.env.STRIPE_PRICE_ENTERPRISE
-  // Keep checkout in test mode until the full billing + webhook configuration is verified.
-  if (!price || !process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_') || !process.env.STRIPE_WEBHOOK_SECRET || !process.env.SITE_URL) {
+  let price = ''
+  let billingReady = false
+  try {
+    price = getStripePriceId(p.data.plan)
+    getStripeSecretKey()
+    billingReady = !!price && !!process.env.SITE_URL
+  } catch { /* missing or wrong-mode credentials disable billing */ }
+  if (!billingReady) {
     return back(dash(fd), 'err', 'Test billing is not fully configured yet. Please try again later.')
   }
 
