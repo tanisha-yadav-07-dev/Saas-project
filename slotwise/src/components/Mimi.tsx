@@ -41,9 +41,8 @@ export default function Mimi({ signedIn, tips }: { signedIn: boolean; tips: bool
   async function send(content: string) {
     const next = [...msgs, { role: 'user' as const, content }]
     setMsgs(next); setText(''); setBusy(true)
-    const history = next.slice(1).slice(-8)
-    while (history[0]?.role === 'assistant') history.shift()
-    const r = await fetch('/api/mimi', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'chat', messages: history }) }).catch(() => null)
+    const history = next.slice(1, -1).slice(-7)
+    const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: content, history }) }).catch(() => null)
     const j = await r?.json().catch(() => ({}))
     setMsgs((m) => [...m, { role: 'assistant', content: r?.ok && j.reply ? j.reply : j?.error ?? 'Mimi is unavailable right now.' }])
     setBusy(false)
@@ -80,7 +79,7 @@ export default function Mimi({ signedIn, tips }: { signedIn: boolean; tips: bool
                 <button onClick={() => { setOpen(false); store.set(null); setTour(true) }}>Show me the tips</button>
               </div>
               <form className="ask" onSubmit={(e) => { e.preventDefault(); if (text.trim() && !busy) send(text.trim()) }}>
-                <textarea rows={2} value={text} maxLength={2000} placeholder="Ask Mimi, or paste a draft to polish…" onChange={(e) => setText(e.target.value)}
+                <textarea rows={2} value={text} maxLength={500} placeholder="Ask Mimi, or paste a draft to polish…" onChange={(e) => setText(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (text.trim() && !busy) send(text.trim()) } }} />
                 <button className="btn blue sm" disabled={busy || !text.trim()}>Send</button>
               </form>
