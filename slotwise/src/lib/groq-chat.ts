@@ -3,7 +3,7 @@ import { createHmac } from 'node:crypto'
 import { z } from 'zod'
 import { createAdmin, createClient } from '@/lib/server'
 import { getGroqApiKey } from '@/lib/integration-secrets'
-import { protectMimiRequest } from '@/lib/arcjet'
+import { protectMimiRequest } from '@/lib/arcjet-mimi'
 
 export const runtime = 'nodejs'
 
