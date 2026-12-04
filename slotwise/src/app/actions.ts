@@ -276,13 +276,6 @@ export async function setBooking(fd: FormData) {
   return changed(sb.from('bookings').update({ status: p.data.status }).eq('id', p.data.id).select('id'), fd, `Booking ${p.data.status}.`)
 }
 
-export async function assignBooking(fd: FormData) {
-  const p = z.object({ id: uuid, staff: z.union([uuid, z.literal('')]) }).safeParse(Object.fromEntries(fd))
-  if (!p.success) return back(dash(fd), 'err', 'Invalid request.')
-  const { sb } = await session()
-  return changed(sb.from('bookings').update({ assigned_to: p.data.staff || null }).eq('id', p.data.id).select('id'), fd, 'Assignment saved.')
-}
-
 export async function setOrder(fd: FormData) {
   const p = z.object({ id: uuid, op: z.enum(['fulfill', 'refund']) }).safeParse(Object.fromEntries(fd))
   if (!p.success) return back(dash(fd), 'err', 'Invalid request.')
