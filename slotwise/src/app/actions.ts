@@ -166,7 +166,7 @@ export async function buy(fd: FormData) {
 
 export async function bookSlot(fd: FormData) {
   const here = `/store/${slugOf(fd)}`
-  const p = z.object({ resource: uuid, start: z.string().datetime() }).safeParse(Object.fromEntries(fd))
+  const p = z.object({ resource: uuid, start: z.iso.datetime() }).safeParse(Object.fromEntries(fd))
   if (!p.success) return back(here, 'err', 'Pick a valid time.')
   const { sb, user } = await session()
   if (!user) return back(`/login?next=${encodeURIComponent(here)}`, 'err', 'Sign in to book.')
