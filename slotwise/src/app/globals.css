@@ -150,3 +150,11 @@ footer{border-top:1px solid var(--line);padding:28px 0 90px;color:var(--mute);fo
 .consent-reopen{position:fixed;left:16px;bottom:16px;z-index:40;background:#fff;border:1px solid var(--line);color:var(--mute);border-radius:999px;padding:6px 12px;font-size:12px;cursor:pointer}
 @media(max-width:900px){.pgrid,.grid3,.stats,.hero{grid-template-columns:1fr}.pgrid{grid-template-columns:1fr 1fr}.auth{grid-template-columns:1fr}.auth-art{display:none}body.mimi-open{padding-right:0}.tabs a,.tabs button{padding:8px 10px}}
 @media(max-width:560px){.pgrid,.opts{grid-template-columns:1fr}.bar{height:64px}}
+
+/* storefront directory and sample cards */
+.store-card{display:flex;flex-direction:column;align-items:flex-start;min-height:260px}
+.store-avatar{width:58px;height:58px;border-radius:18px;display:grid;place-items:center;font-size:30px;margin:2px 0 16px}
+.store-card .btn{margin-top:auto}
+.store-cta{display:flex;align-items:center;justify-content:space-between;gap:24px;border:1px solid var(--line);border-radius:var(--r);padding:28px!important;background:var(--soft)}
+.store-cta h2{margin:8px 0}
+@media(max-width:560px){.store-cta{align-items:flex-start;flex-direction:column}}
