@@ -1,12 +1,13 @@
 import 'server-only'
 import arcjet, { detectBot, fixedWindow, shield } from '@arcjet/next'
+import { getArcjetKey } from '@/lib/integration-secrets'
 
 type ProtectionProfile = 'app' | 'webhook'
 type ProtectionResult =
   | { allowed: true }
   | { allowed: false; status: 403 | 429 | 503; code: 'not_authorized' | 'rate_limited' | 'security_unavailable'; retryAfter?: string }
 
-const key = process.env.ARCJET_KEY
+const key = getArcjetKey()
 const appProtection = key
   ? arcjet({
       key,
@@ -50,7 +51,7 @@ const accountProtection = key
     })
   : null
 
-function denied(decision: Awaited<ReturnType<NonNullable<typeof appProtection>['protect']>>): ProtectionResult {
+function denied(decision: { reason: { isRateLimit(): boolean } }): ProtectionResult {
   if (decision.reason.isRateLimit()) {
     return { allowed: false, status: 429, code: 'rate_limited', retryAfter: '60' }
   }
