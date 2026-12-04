@@ -40,7 +40,7 @@ export async function readAccountIntegrationStatus(accountId: string, request: R
   const admin = createAdmin()
   const [connectionResult, billingResult] = await Promise.all([
     admin.from('shopify_connections')
-      .select('shop_domain,granted_scopes,access_token_expires_at,refresh_token_expires_at')
+      .select('shop_domain,granted_scopes,access_token_expires_at,refresh_token_encrypted,refresh_token_expires_at')
       .eq('org_id', accountId)
       .maybeSingle(),
     admin.from('subscriptions')
@@ -53,7 +53,7 @@ export async function readAccountIntegrationStatus(accountId: string, request: R
   const billing = billingResult.data
   const now = Date.now()
   const accessValid = !!connection && (!connection.access_token_expires_at || new Date(connection.access_token_expires_at).getTime() > now)
-  const refreshValid = !!connection && (!connection.refresh_token_expires_at || new Date(connection.refresh_token_expires_at).getTime() > now)
+  const refreshValid = !!connection?.refresh_token_encrypted && (!connection.refresh_token_expires_at || new Date(connection.refresh_token_expires_at).getTime() > now)
   const connectionStatus = !connection
     ? 'not_connected'
     : accessValid
