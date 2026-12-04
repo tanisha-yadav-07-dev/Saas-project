@@ -24,7 +24,7 @@ export async function middleware(request: NextRequest) {
   }
 
   const nonce = btoa(crypto.randomUUID())
-  const mode = process.env.INTEGRATION_MODE
+  const mode = process.env.INTEGRATION_MODE ?? (process.env.NODE_ENV === 'production' ? undefined : 'sandbox')
   const supabaseUrl = mode === 'sandbox'
     ? process.env.NEXT_PUBLIC_SUPABASE_URL_SANDBOX
     : mode === 'live'
