@@ -35,7 +35,7 @@ function fail(request: NextRequest, code: string, slug?: string) {
   if (slug) url.searchParams.set('org', slug)
   url.searchParams.set('shopify', code)
   const response = NextResponse.redirect(url)
-  response.cookies.delete('slotwise_shopify_oauth')
+  response.cookies.set('slotwise_shopify_oauth', '', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/api/integrations/shopify', maxAge: 0 })
   return response
 }
 
@@ -140,19 +140,19 @@ export async function GET(request: NextRequest) {
       method: 'POST',
       headers,
       body: JSON.stringify({
-        query: 'query { webhookSubscriptions(first: 10, topics: [APP_UNINSTALLED]) { nodes { id callbackUrl } } }',
+        query: 'query { webhookSubscriptions(first: 10, topics: APP_UNINSTALLED) { edges { node { id uri } } } }',
       }),
       cache: 'no-store',
       signal: AbortSignal.timeout(8000),
     })
     if (!existingResponse.ok) throw new Error('Shopify webhook lookup failed')
     const existingData = await existingResponse.json() as {
-      data?: { webhookSubscriptions?: { nodes?: Array<{ id: string; callbackUrl: string }> } }
+      data?: { webhookSubscriptions?: { edges?: Array<{ node: { id: string; uri: string } }> } }
       errors?: unknown[]
     }
     if (existingData.errors?.length) throw new Error('Shopify webhook lookup failed')
     const callbackUrl = `${site}/api/webhooks/shopify`
-    const exists = existingData.data?.webhookSubscriptions?.nodes?.some((item) => item.callbackUrl === callbackUrl)
+    const exists = existingData.data?.webhookSubscriptions?.edges?.some((edge) => edge.node.uri === callbackUrl)
     if (!exists) {
       const createResponse = await fetch(endpoint, {
         method: 'POST',
@@ -161,7 +161,7 @@ export async function GET(request: NextRequest) {
           query: 'mutation CreateUninstallWebhook($topic: WebhookSubscriptionTopic!, $webhookSubscription: WebhookSubscriptionInput!) { webhookSubscriptionCreate(topic: $topic, webhookSubscription: $webhookSubscription) { userErrors { field message } webhookSubscription { id } } }',
           variables: {
             topic: 'APP_UNINSTALLED',
-            webhookSubscription: { callbackUrl, format: 'JSON' },
+            webhookSubscription: { uri: callbackUrl, format: 'JSON' },
           },
         }),
         cache: 'no-store',
