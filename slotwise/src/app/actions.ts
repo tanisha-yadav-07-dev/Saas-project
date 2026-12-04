@@ -256,7 +256,7 @@ export async function setOrder(fd: FormData) {
 }
 
 export async function setMember(fd: FormData) {
-  const p = z.object({ org_id: uuid, email, role: z.enum(['admin', 'staff', 'customer', 'remove') }).safeParse(Object.fromEntries(fd))
+  const p = z.object({ org_id: uuid, email, role: z.enum(['admin', 'staff', 'customer', 'remove']) }).safeParse(Object.fromEntries(fd))
   if (!p.success) return back(dash(fd), 'err', 'Enter a valid email and role.')
   const { sb } = await session()
   if (!(await hasRole(sb, p.data.org_id, 'owner'))) return back(dash(fd), 'err', 'Only owners manage the team.')
