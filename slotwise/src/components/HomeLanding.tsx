@@ -1,8 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useRef } from 'react'
-import { MOCK_STORES } from '@/lib/mock-stores'
+import { useEffect, useRef, type ReactNode } from 'react'
 
 const PRACTICES = [
   'Northside Physio', 'Lumen Coaching', 'Fieldstone Clinic', 'Harbor Therapy',
@@ -114,7 +113,7 @@ function ReviewCard({ review }: { review: typeof REVIEWS[number] }) {
   )
 }
 
-export default function HomeLanding() {
+export default function HomeLanding({ plansSection }: { plansSection: ReactNode }) {
   return (
     <>
       <section className="home-hero">
@@ -166,12 +165,13 @@ export default function HomeLanding() {
         </div>
       </section>
 
+      {plansSection}
+
       <section className="home-section home-faq">
         <div className="home-faq-intro">
           <p className="eyebrow">Good to know</p>
           <h2>Questions, answered.</h2>
-          <p>Need a hand with something else? Visit your account or explore the store directory.</p>
-          <Link href="/stores" className="home-text-link">Explore stores <span aria-hidden="true">↗</span></Link>
+          <p>Need a hand with something else? Visit your account or get in touch with your team.</p>
         </div>
         <div className="home-faq-list">
           {FAQ.map(([question, answer]) => (
@@ -183,25 +183,6 @@ export default function HomeLanding() {
         </div>
       </section>
 
-      <section className="home-section" id="home-stores">
-        <div className="home-section-heading">
-          <p className="eyebrow">Explore the directory</p>
-          <h2>Seven storefront ideas. One place to start.</h2>
-          <p>See the kinds of storefronts you can create with Slotwise.</p>
-        </div>
-        <div className="grid3 home-sample-stores">
-          {MOCK_STORES.map((store) => (
-            <article className="card store-card" key={store.slug}>
-              <div className="store-avatar" style={{ background: store.tint }} aria-hidden="true">{store.icon}</div>
-              <span className="tag">Sample · {store.category}</span>
-              <h3>{store.name}</h3>
-              <div className="mute small">{store.city}</div>
-              <p className="mute small" style={{ margin: '10px 0 0' }}>{store.description}</p>
-            </article>
-          ))}
-        </div>
-        <div className="home-directory-action"><Link href="/stores" className="btn ghost">View all stores</Link></div>
-      </section>
     </>
   )
 }
