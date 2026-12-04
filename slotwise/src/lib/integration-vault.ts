@@ -1,15 +1,16 @@
 import 'server-only'
 import { createClient, createAdmin } from '@/lib/server'
 import { integrationReadiness } from '@/lib/integration-secrets'
+import { protectAccountRequest } from '@/lib/arcjet'
 
 export type VaultResult =
   | { ok: true; accountId: string; role: 'owner' | 'admin'; integrations: ReturnType<typeof integrationReadiness> & { shopify: ReturnType<typeof integrationReadiness>['shopify'] & { connected: boolean; shopDomain: string; scopes: string } } }
-  | { ok: false; status: 401 | 403; code: 'not_authorized_for_account' }
+  | { ok: false; status: 401 | 403 | 429 | 503; code: 'not_authorized_for_account' }
 
-const denied = (status: 401 | 403): VaultResult => ({ ok: false, status, code: 'not_authorized_for_account' })
+const denied = (status: 401 | 403 | 429 | 503): VaultResult => ({ ok: false, status, code: 'not_authorized_for_account' })
 
 /** Return only non-secret connection metadata after verifying the active session and tenant role. */
-export async function readAccountIntegrationStatus(accountId: string): Promise<VaultResult> {
+export async function readAccountIntegrationStatus(accountId: string, request: Request): Promise<VaultResult> {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(accountId)) {
     return denied(403)
   }
@@ -26,6 +27,11 @@ export async function readAccountIntegrationStatus(accountId: string): Promise<V
     .maybeSingle()
 
   if (membershipError || !membership || !['owner', 'admin'].includes(membership.role)) return denied(403)
+
+  // Apply a second account-scoped budget after identity and tenant membership are verified,
+  // but before the service-role lookup. Arcjet receives only the opaque organization UUID.
+  const rate = await protectAccountRequest(request, accountId)
+  if (!rate.allowed) return denied(rate.status)
 
   // Service-role lookup happens only after the verified tenant owner/admin check.
   const { data: connection, error } = await createAdmin()
