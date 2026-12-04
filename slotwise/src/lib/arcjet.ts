@@ -6,7 +6,7 @@ type ProtectionResult =
   | { allowed: true }
   | { allowed: false; status: 403 | 429 | 503; code: 'not_authorized' | 'rate_limited' | 'security_unavailable'; retryAfter?: string }
 
-const mode = process.env.INTEGRATION_MODE
+const mode = process.env.INTEGRATION_MODE ?? (process.env.NODE_ENV === 'production' ? undefined : 'sandbox')
 // Direct environment references are required by Next's Edge middleware bundler.
 const key = mode === 'sandbox'
   ? process.env.ARCJET_KEY_SANDBOX
