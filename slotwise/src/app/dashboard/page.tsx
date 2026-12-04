@@ -122,7 +122,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           </div>
 
           <div className="panel"><h3>Bookings</h3>
-            <div className="scroll"><table><thead><tr><th>When</th><th>Service</th><th>Customer</th><th>Status</th><th>Assign</th><th /></tr></thead><tbody>
+            <div className="scroll"><table><thead><tr><th>When</th><th>Service</th><th>Customer</th><th>Status</th><th /></tr></thead><tbody>
               {d.bookings.map((b: any) => (
                 <tr key={b.id}><td><LocalTime iso={b.start_time} /></td><td>{b.resources?.name}</td><td>{b.customer_name}</td><td><Pill s={b.status} /></td>
                   
