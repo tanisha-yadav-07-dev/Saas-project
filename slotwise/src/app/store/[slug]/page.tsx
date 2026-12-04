@@ -2,20 +2,31 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import Flash from '@/components/Flash'
 import { LocalTime, SlotPicker } from '@/components/client'
-import { createClient } from '@/lib/server'
+import { createClient, getStripe } from '@/lib/server'
 import { MOCK_STORES } from '@/lib/mock-stores'
 import { money } from '@/lib/util'
 import { bookSlot, buy, buyMockProduct } from '../../actions'
 
 export default async function Store({ params, searchParams }: {
   params: Promise<{ slug: string }>
-  searchParams: Promise<{ checkout?: string }>
+  searchParams: Promise<{ checkout?: string; session_id?: string }>
 }) {
   const { slug } = await params
   const mockStore = MOCK_STORES.find((store) => store.slug === slug)
 
   if (mockStore) {
-    const { checkout } = await searchParams
+    const { checkout, session_id } = await searchParams
+    let paymentConfirmed = false
+    if (checkout === 'success' && session_id && process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_')) {
+      try {
+        const session = await getStripe().checkout.sessions.retrieve(session_id)
+        paymentConfirmed = session.payment_status === 'paid' &&
+          session.metadata?.checkout_type === 'slotwise_mock_store' &&
+          session.metadata?.mock_store_slug === mockStore.slug
+      } catch {
+        paymentConfirmed = false
+      }
+    }
     return (
       <main className="wrap" style={{ padding: '48px 24px' }}>
         <Link href="/stores" className="view">← All stores</Link>
@@ -23,7 +34,7 @@ export default async function Store({ params, searchParams }: {
         <div className="kicker" style={{ marginTop: 18 }}>{mockStore.category} · {mockStore.city} · Demo shop</div>
         <h1 style={{ fontSize: 'clamp(34px,5vw,56px)' }}>{mockStore.name}</h1>
         <p className="lead" style={{ maxWidth: 680 }}>{mockStore.description}</p>
-        {checkout === 'success' && <p className="flash ok" role="status">Payment completed in Stripe test mode. This is a demo order; no real product will be shipped.</p>}
+        {paymentConfirmed && <p className="flash ok" role="status">Payment completed in Stripe test mode. This is a demo order; no real product will be shipped.</p>}{checkout === 'cancelled' && <p className="flash" role="status">Checkout was cancelled. Your demo cart was not charged.</p>}
         <Flash />
         <section className="block">
           <div className="row" style={{ justifyContent: 'space-between', alignItems: 'end' }}>
