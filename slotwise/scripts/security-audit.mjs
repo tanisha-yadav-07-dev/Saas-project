@@ -33,8 +33,8 @@ const hardcodedSecretAssignment = /\b(?:[A-Z0-9_]*(?:API_KEY|API_SECRET|ACCESS_T
 
 // Runtime application code must not write arbitrary values to logs.
 // In particular, never log errors, request/response objects, headers, env, tokens or provider payloads.
-const unsafeOutput = /\b(?:console|logger|log)\s*\.\s*(?:log|info|warn|error|debug|trace)\s*\(|\bprocess\s*\.\s*(?:stdout|stderr)\s*\.\s*write\s*\(|\butil\s*\.\s*debuglog\s*\(/
-const unsafeErrorSerialization = /\b(?:JSON\s*\.\s*stringify\s*\(\s*(?:err|error|exception|request|response|headers|config)|(?:err|error|exception)\s*\.\s*(?:message|stack))\b/
+const unsafeOutput = /\bconsole\b|\blogger\s*\.|\bprocess\s*\.\s*(?:stdout|stderr)\b|\butil\s*\.\s*debuglog\s*\(/
+const unsafeErrorSerialization = /(?:JSON\s*\.\s*stringify\s*\(\s*(?:err|error|exception|request|response|headers|config)\b|\b(?:err|error|exception)\s*\.\s*(?:message|stack)\b)/
 
 for (const file of textFiles) {
   const content = readFileSync(file, 'utf8')
@@ -50,9 +50,9 @@ for (const file of textFiles) {
 }
 
 if (violations.length) {
-  process.stderr.write('Security audit failed. Review the listed file/line references; secret values are never printed.\\n')
-  for (const violation of violations) process.stderr.write(`- ${violation}\\n`)
+  process.stderr.write('Security audit failed. Review the listed file/line references; secret values are never printed.\n')
+  for (const violation of violations) process.stderr.write(`- ${violation}\n`)
   process.exit(1)
 }
 
-process.stdout.write(`Security source audit passed: ${sourceFiles.length} application files scanned; no tracked env files, credential literals, or unsafe runtime logging found.\\n`)
+process.stdout.write(`Security source audit passed: ${sourceFiles.length} application files and ${textFiles.length} tracked text/config files scanned; no tracked env files, credential literals, or unsafe runtime logging found.\n`)
