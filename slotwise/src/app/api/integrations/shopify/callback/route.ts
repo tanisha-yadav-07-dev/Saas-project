@@ -102,8 +102,8 @@ export async function GET(request: NextRequest) {
     return fail(request, 'token_response_invalid', context.orgSlug)
   }
 
-  const admin = createAdmin()
-  const { error } = await admin.from('shopify_connections').upsert({
+  const serviceClient = createAdmin()
+  const { error } = await serviceClient.from('shopify_connections').upsert({
     org_id: context.orgId,
     shop_domain: shop,
     access_token_encrypted: encryptShopifyToken(token.access_token),
