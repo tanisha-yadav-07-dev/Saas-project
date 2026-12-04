@@ -40,9 +40,23 @@ export async function POST(req: Request) {
       case 'checkout.session.completed': {
         const s = event.data.object as Stripe.Checkout.Session
         if (s.mode === 'payment' && s.payment_status === 'paid' && s.metadata?.order_id) {
-          const pi = typeof s.payment_intent === 'string' ? s.payment_intent : s.payment_intent?.id ?? null
-          await must(db.from('orders').update({ status: 'paid', stripe_payment_intent: pi })
-            .eq('id', s.metadata.order_id).eq('status', 'pending').eq('total_cents', s.amount_total ?? -1)) // amount must match our DB
+          const { data: order, error: orderError } = await db.from('orders')
+            .select('id, status, stripe_session_id, total_cents, currency')
+            .eq('id', s.metadata.order_id)
+            .maybeSingle()
+          if (orderError) throw new Error('Order lookup failed')
+          // Bind the signed Stripe event to the exact session created for this pending order.
+          // Validate both amount and currency before changing financial state.
+          const validOrder = order &&
+            order.status === 'pending' &&
+            order.stripe_session_id === s.id &&
+            order.total_cents === s.amount_total &&
+            order.currency.trim().toLowerCase() === (s.currency ?? '').toLowerCase()
+          if (validOrder) {
+            const pi = typeof s.payment_intent === 'string' ? s.payment_intent : s.payment_intent?.id ?? null
+            await must(db.from('orders').update({ status: 'paid', stripe_payment_intent: pi })
+              .eq('id', order.id).eq('status', 'pending').eq('stripe_session_id', s.id))
+          }
         }
         break
       }
