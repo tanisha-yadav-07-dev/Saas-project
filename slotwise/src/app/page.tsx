@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { createClient } from '@/lib/server'
 import { PLANS } from '@/lib/util'
+import * as A from './actions'
 
 const LAYERS = [
   { tag: 'Layer 01 · Database', title: 'Postgres says no first', items: ['Row Level Security on every table', 'Overlapping slots rejected by EXCLUDE USING gist', 'Roles cannot self-promote; audit log is append-only'] },
@@ -92,11 +93,7 @@ export default async function Home() {
                 {k === 'starter' ? (
                   <Link href={dashboardHref} className="btn blue">Free</Link>
                 ) : ownerOrgId ? (
-                  <form action={async (fd) => {
-                    'use server'
-                    const { upgrade } = await import('./actions')
-                    await upgrade(fd)
-                  }}>
+                  <form action={A.upgrade}>
                     <input type="hidden" name="org_id" value={ownerOrgId} />
                     <input type="hidden" name="plan" value={k} />
                     <button className="btn blue" type="submit">Pay</button>
