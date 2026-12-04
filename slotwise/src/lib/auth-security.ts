@@ -46,18 +46,20 @@ export async function verifyAuthHuman(token: string) {
   }
 }
 
-export async function authLoginStatus(emailHash: string) {
+export async function reserveAuthLoginAttempt(emailHash: string) {
   let data: any = null
   let error: any = null
-  try { ({ data, error } = await createAdmin().rpc('auth_login_status', { p_email_hash: emailHash })) }
+  try { ({ data, error } = await createAdmin().rpc('auth_login_reserve', { p_email_hash: emailHash })) }
   catch { error = new Error('Authentication security store unavailable') }
   if (error) {
     if (process.env.NODE_ENV === 'development') return { allowed: true, retryAfter: 0 }
     return { allowed: false, retryAfter: 60 }
   }
   const row = Array.isArray(data) ? data[0] : data
-  const retryAfter = Math.max(0, Number(row?.retry_after_seconds ?? 0))
-  return { allowed: row?.locked !== true, retryAfter }
+  return {
+    allowed: row?.locked !== true,
+    retryAfter: Math.max(0, Number(row?.retry_after_seconds ?? 0)),
+  }
 }
 
 export async function recordAuthLoginFailure(emailHash: string) {
