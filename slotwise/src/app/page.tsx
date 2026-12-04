@@ -10,7 +10,13 @@ const LAYERS = [
 
 export default async function Home() {
   const sb = await createClient()
+  const { data: { user } } = await sb.auth.getUser()
   const { data: stores } = await sb.from('organizations').select('slug,name,currency').eq('is_archived', false).order('created_at', { ascending: false }).limit(12)
+  const { data: memberships } = user
+    ? await sb.from('org_members').select('role, organizations(id)').eq('user_id', user.id).eq('role', 'owner')
+    : { data: [] }
+  const ownerOrgId = (memberships?.[0]?.organizations as { id?: string } | null)?.id
+  const dashboardHref = user ? '/dashboard' : '/login?next=%2Fdashboard'
 
   return (
     <main className="wrap">
@@ -79,7 +85,27 @@ export default async function Home() {
         <h2>Limits enforced where they cannot be bypassed.</h2>
         <div className="grid3">
           {Object.entries(PLANS).map(([k, p]) => (
-            <article className="card" key={k}><h3>{p.label}</h3><ul>{p.limits.map((l) => <li key={l}>{l}</li>)}</ul></article>
+            <article className="card" key={k}>
+              <h3>{p.label}</h3>
+              <ul>{p.limits.map((l) => <li key={l}>{l}</li>)}</ul>
+              <div style={{ marginTop: 20 }}>
+                {k === 'starter' ? (
+                  <Link href={dashboardHref} className="btn blue">Free</Link>
+                ) : ownerOrgId ? (
+                  <form action={async (fd) => {
+                    'use server'
+                    const { upgrade } = await import('./actions')
+                    await upgrade(fd)
+                  }}>
+                    <input type="hidden" name="org_id" value={ownerOrgId} />
+                    <input type="hidden" name="plan" value={k} />
+                    <button className="btn blue" type="submit">Pay</button>
+                  </form>
+                ) : (
+                  <Link href={dashboardHref} className="btn blue">Pay</Link>
+                )}
+              </div>
+            </article>
           ))}
         </div>
       </section>
