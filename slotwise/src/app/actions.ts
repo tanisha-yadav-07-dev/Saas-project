@@ -70,12 +70,7 @@ export async function signIn(fd: FormData) {
 
   const identityHash = authIdentityHash(p.data.email)
   const status = await reserveAuthLoginAttempt(identityHash)
-  if (!status.allowed) {
-    const message = status.retryAfter >= 900
-      ? 'Too many unsuccessful sign-in attempts. Try again in 15 minutes.'
-      : 'Sign-in is already being checked. Wait a few seconds and try again.'
-    return back(here, 'err', message)
-  }
+  if (!status.allowed) return back(here, 'err', 'Sign-in could not be completed. Check your details or try again later.')
 
   const sb = await createClient()
   let signInError: { code?: string } | null = null
@@ -96,13 +91,13 @@ export async function signIn(fd: FormData) {
       } catch {
         return back(here, 'err', 'Sign-in is temporarily unavailable. Please try again later.')
       }
-      return back(here, 'err', 'Invalid email or password. After three unsuccessful attempts, sign-in is temporarily paused for 15 minutes.')
+      return back(here, 'err', 'Sign-in could not be completed. Check your details or try again later.')
     }
     // Provider outages, CAPTCHA errors, and account-state errors do not count as bad passwords.
     try { await releaseAuthLoginAttempt(identityHash) } catch {
       return back(here, 'err', 'Sign-in is temporarily unavailable. Please try again later.')
     }
-    return back(here, 'err', 'Sign-in could not be completed. Verify your email or try again later.')
+    return back(here, 'err', 'Sign-in could not be completed. Check your details or try again later.')
   }
 
   try {

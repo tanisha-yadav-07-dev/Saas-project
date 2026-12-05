@@ -1,6 +1,6 @@
 begin;
 
-select plan(46);
+select plan(56);
 
 select ok(
   not has_column_privilege('authenticated', 'public.member_profiles', 'captcha_verified_at', 'INSERT'),
@@ -213,6 +213,27 @@ select ok(
               where n.nspname = 'public' and p.proname = 'validate_booking_assignment'),
   'legacy staff assignment trigger function is absent'
 );
+
+select ok(not has_function_privilege('authenticated', 'public.auth_login_reserve(text)', 'EXECUTE'),
+  'browser sessions cannot reserve login attempts');
+select ok(not has_function_privilege('authenticated', 'public.auth_login_failure(text)', 'EXECUTE'),
+  'browser sessions cannot record login failures');
+select ok(not has_function_privilege('authenticated', 'public.auth_login_clear(text)', 'EXECUTE'),
+  'browser sessions cannot clear login lockouts');
+select ok(has_function_privilege('service_role', 'public.auth_login_reserve(text)', 'EXECUTE'),
+  'trusted server can reserve login attempts');
+select ok(has_function_privilege('service_role', 'public.auth_login_failure(text)', 'EXECUTE'),
+  'trusted server can record login failures');
+select ok(has_function_privilege('service_role', 'public.auth_login_clear(text)', 'EXECUTE'),
+  'trusted server can clear lockouts after successful authentication');
+select ok(not has_table_privilege('authenticated', 'public.auth_login_attempts', 'INSERT'),
+  'browser sessions cannot forge login lockout state');
+select ok(not has_table_privilege('authenticated', 'public.auth_login_attempts', 'UPDATE'),
+  'browser sessions cannot alter login lockout state');
+select ok(not has_table_privilege('authenticated', 'public.auth_login_attempts', 'DELETE'),
+  'browser sessions cannot delete login lockout state');
+select ok(not has_table_privilege('anon', 'public.auth_login_attempts', 'SELECT'),
+  'anonymous sessions cannot read login lockout state');
 
 select * from finish();
 rollback;
