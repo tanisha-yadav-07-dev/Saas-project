@@ -1,14 +1,19 @@
 import 'server-only'
 import { createHmac } from 'node:crypto'
 import { createAdmin } from '@/lib/server'
-import { getSupabaseSecretKey } from '@/lib/integration-secrets'
+import {
+  getAuthRateLimitSecret,
+  getTurnstileAllowedHostnames,
+  getTurnstileSecretKey,
+  isSupabaseAuthCaptchaEnabled,
+} from '@/lib/integration-secrets'
 
 const CAPTCHA_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 
 function authPepper() {
-  const configured = process.env.AUTH_RATE_LIMIT_SECRET
-  if (configured && configured.length < 32) throw new Error('AUTH_RATE_LIMIT_SECRET must be at least 32 characters')
-  return configured || getSupabaseSecretKey()
+  const configured = getAuthRateLimitSecret()
+  if (!configured || configured.length < 32) throw new Error('Authentication rate-limit secret is not configured')
+  return configured
 }
 
 /** HMAC prevents a database reader from cheaply reversing email addresses from the lockout index. */
@@ -17,12 +22,9 @@ export function authIdentityHash(email: string) {
 }
 
 export async function verifyAuthHuman(token: string) {
-  const secret = process.env.TURNSTILE_SECRET_KEY
-  const siteUrl = process.env.SITE_URL
-  if (!secret || !siteUrl || !token || token.length > 2048) return false
-
-  let expectedHost: string
-  try { expectedHost = new URL(siteUrl).hostname } catch { return false }
+  const secret = getTurnstileSecretKey()
+  const allowedHosts = new Set(getTurnstileAllowedHostnames())
+  if (!secret || allowedHosts.size === 0 || !token || token.length > 2048) return false
 
   try {
     const form = new URLSearchParams({ secret, response: token })
@@ -40,7 +42,7 @@ export async function verifyAuthHuman(token: string) {
       action?: string
       challenge_ts?: string
     }
-    if (!result.success || result.hostname !== expectedHost || result.action !== 'slotwise-auth' || !result.challenge_ts) return false
+    if (!result.success || !allowedHosts.has((result.hostname ?? '').toLowerCase()) || result.action !== 'slotwise-auth' || !result.challenge_ts) return false
     const age = Date.now() - Date.parse(result.challenge_ts)
     return Number.isFinite(age) && age >= -30_000 && age <= 5 * 60_000
   } catch {
@@ -76,7 +78,7 @@ export async function clearAuthLoginFailures(emailHash: string) {
 }
 
 export function getSupabaseAuthCaptchaToken(formData: FormData) {
-  if (process.env.SUPABASE_AUTH_CAPTCHA_ENABLED !== 'true') return null
+  if (!isSupabaseAuthCaptchaEnabled()) return null
   const token = String(formData.get('captchaToken') ?? '')
   return token && token.length <= 2048 ? token : null
 }
