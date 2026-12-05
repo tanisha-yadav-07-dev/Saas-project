@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { createAdmin, createClient } from '@/lib/server'
 import { getGroqApiKey, getMimiRateLimitSecret } from '@/lib/integration-secrets'
 import { protectMimiRequest } from '@/lib/arcjet-mimi'
+import { readBoundedText } from '@/lib/request-body'
 
 export const runtime = 'nodejs'
 
@@ -78,8 +79,8 @@ export async function handleGroqChat(req: Request) {
   // Clone before consuming the body so Arcjet can inspect it independently.
   const arcjetRequest = req.clone()
   // Keep the request body small even if a caller bypasses the frontend's limits.
-  const rawBody = await req.text().catch(() => '')
-  if (!rawBody || rawBody.length > 12_000) return jsonError('Invalid request.', 400)
+  const rawBody = await readBoundedText(req, 12_000)
+  if (!rawBody) return jsonError('Invalid request.', 400)
 
   let body: unknown
   try {
@@ -102,6 +103,19 @@ export async function handleGroqChat(req: Request) {
   const sb = await createClient()
   const { data: { user } } = await sb.auth.getUser()
   if (!user) return jsonError('Sign in to chat with Mimi.', 401)
+
+  // Defense in depth: the API itself enforces the post-login CAPTCHA gate.
+  const { data: verification, error: verificationError } = await sb
+    .from('member_profiles')
+    .select('captcha_verified_at')
+    .eq('user_id', user.id)
+    .maybeSingle()
+  const verifiedAt = verification?.captcha_verified_at ? Date.parse(verification.captcha_verified_at) : NaN
+  if (verificationError || !Number.isFinite(verifiedAt) || verifiedAt > Date.now() ||
+      Date.now() - verifiedAt >= 24 * 60 * 60 * 1000) {
+    return jsonError('Complete human verification before using Mimi.', 403)
+  }
+
   const burst = await protectMimiRequest(arcjetRequest, user.id)
   if (!burst.allowed) {
     if (burst.code === 'sensitive_info') return jsonError('Please remove email addresses, phone numbers, IP addresses and payment-card details before sending.', 400)
@@ -130,10 +144,12 @@ export async function handleGroqChat(req: Request) {
   try { key = getGroqApiKey() } catch { return jsonError('Chat is not configured for this environment.', 503) }
 
   // Hash the trusted edge IP with a server secret; never persist the raw address.
-  const forwarded = req.headers.get('x-vercel-forwarded-for') ?? req.headers.get('x-forwarded-for') ?? ''
-  const ip = forwarded.split(',')[0]?.trim() || 'unknown'
+  const forwarded = process.env.NODE_ENV === 'production'
+    ? (req.headers.get('x-vercel-forwarded-for') ?? '')
+    : (req.headers.get('x-vercel-forwarded-for') ?? req.headers.get('x-forwarded-for') ?? '127.0.0.1')
+  const ip = forwarded.split(',')[0]?.trim()
   const rateSecret = getMimiRateLimitSecret()
-  if (!rateSecret) return jsonError('Chat is temporarily unavailable. Please try again shortly.', 503)
+  if (!ip || !rateSecret) return jsonError('Chat is temporarily unavailable. Please try again shortly.', 503)
   const ipHash = createHmac('sha256', rateSecret).update(ip).digest('hex')
 
   // Server-only atomic shared, per-user and per-IP quota. Unsafe requests are rejected above
@@ -159,7 +175,7 @@ export async function handleGroqChat(req: Request) {
       body: JSON.stringify({
         model,
         messages: [{ role: 'system', content: systemPrompt }, ...messages],
-        max_completion_tokens: 350,
+        max_completion_tokens: 300,
         stream: false,
       }),
       signal: AbortSignal.timeout(20_000),
