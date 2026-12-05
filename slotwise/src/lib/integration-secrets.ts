@@ -136,6 +136,14 @@ export function getCronSecret(): string {
   return selectedSecret('CRON_SECRET')
 }
 
+export function getAuthRateLimitSecret(): string {
+  return selectedSecret('AUTH_RATE_LIMIT_SECRET') || getSupabaseSecretKey()
+}
+
+export function isSupabaseAuthCaptchaEnabled(): boolean {
+  return selectedSecret('SUPABASE_AUTH_CAPTCHA_ENABLED') === 'true'
+}
+
 export function getGroqApiKey(): string {
   const key = selectedSecret('GROQ_API_KEY')
   if (!key) throw new Error('Groq API key is not configured for the selected integration mode')
