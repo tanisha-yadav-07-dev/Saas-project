@@ -12,7 +12,7 @@ revoke execute on all functions in schema public from public, anon, authenticate
 
 -- Harden all existing SECURITY DEFINER routines against search_path shadowing.
 alter function public.book_slot(uuid, timestamptz) set search_path = pg_catalog, public;
-alter function public.cancel_pending_order(uuid, text) set search_path = pg_catalog, public;
+alter function public.cancel_pending_order(uuid) set search_path = pg_catalog, public;
 alter function public.check_schedule() set search_path = pg_catalog, public;
 alter function public.create_organization(text, text, text) set search_path = pg_catalog, public;
 alter function public.enforce_booking() set search_path = pg_catalog, public;
@@ -335,6 +335,8 @@ end;
 $$;
 
 -- Server-owned payment cancellation remains idempotent and cannot be called by browser roles.
+drop function if exists public.cancel_pending_order(uuid);
+
 create or replace function public.cancel_pending_order(p_order uuid, p_session_id text default null)
 returns void
 language plpgsql

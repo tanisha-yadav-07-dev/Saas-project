@@ -1,6 +1,6 @@
 begin;
 
-select plan(56);
+select plan(57);
 
 select ok(
   not has_column_privilege('authenticated', 'public.member_profiles', 'captcha_verified_at', 'INSERT'),
@@ -234,6 +234,11 @@ select ok(not has_table_privilege('authenticated', 'public.auth_login_attempts',
   'browser sessions cannot delete login lockout state');
 select ok(not has_table_privilege('anon', 'public.auth_login_attempts', 'SELECT'),
   'anonymous sessions cannot read login lockout state');
+
+select ok(
+  to_regprocedure('public.cancel_pending_order(uuid)') is null,
+  'the unbound legacy cancellation overload is removed'
+);
 
 select * from finish();
 rollback;
