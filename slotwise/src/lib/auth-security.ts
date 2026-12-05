@@ -1,6 +1,6 @@
 import 'server-only'
 import { createHmac } from 'node:crypto'
-import { createAdmin } from '@/lib/server'
+import { createAdmin, createClient } from '@/lib/server'
 import {
   getAuthRateLimitSecret,
   getTurnstileAllowedHostnames,
@@ -48,6 +48,21 @@ export async function verifyAuthHuman(token: string) {
   } catch {
     return false
   }
+}
+
+/** A single server-side verifier shared by actions and sensitive API handlers. */
+export async function hasFreshCaptchaVerification(
+  sb: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+): Promise<boolean> {
+  const { data, error } = await sb
+    .from('member_profiles')
+    .select('captcha_verified_at')
+    .eq('user_id', userId)
+    .maybeSingle()
+  const verifiedAt = data?.captcha_verified_at ? Date.parse(data.captcha_verified_at) : NaN
+  return !error && Number.isFinite(verifiedAt) &&
+    verifiedAt <= Date.now() && Date.now() - verifiedAt < 24 * 60 * 60 * 1000
 }
 
 export async function reserveAuthLoginAttempt(emailHash: string) {

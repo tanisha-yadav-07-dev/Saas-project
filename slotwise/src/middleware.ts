@@ -143,6 +143,15 @@ export async function middleware(request: NextRequest) {
       verifiedAt <= Date.now() && Date.now() - verifiedAt < 24 * 60 * 60 * 1000
 
     if (!isVerified) {
+      if (pathname.startsWith('/api/')) {
+        return applySecurityHeaders(
+          NextResponse.json(
+            { error: 'Complete human verification before continuing.' },
+            { status: 403, headers: { 'Cache-Control': 'no-store' } },
+          ),
+          contentSecurityPolicy,
+        )
+      }
       const url = request.nextUrl.clone()
       url.pathname = '/captcha'
       url.search = ''

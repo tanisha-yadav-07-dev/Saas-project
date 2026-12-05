@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdmin, createClient } from '@/lib/server'
+import { hasFreshCaptchaVerification } from '@/lib/auth-security'
 import { allowedShopifyScopes, hashShopifyNonce, isAllowedShopDomain, signShopifyState } from '@/lib/shopify-crypto'
 import { getShopifyApiKey, getShopifyApiSecret } from '@/lib/integration-secrets'
 
@@ -39,6 +40,7 @@ export async function GET(request: NextRequest) {
   const sb = await createClient()
   const { data: { user } } = await sb.auth.getUser()
   if (!user) return NextResponse.redirect(new URL('/login?next=%2Fdashboard', site))
+  if (!(await hasFreshCaptchaVerification(sb, user.id))) return redirectStatus(site, 'verification_required')
 
   const { data: membership } = await sb.from('org_members')
     .select('role').eq('org_id', orgId).eq('user_id', user.id).maybeSingle()

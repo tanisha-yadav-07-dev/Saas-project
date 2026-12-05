@@ -2,6 +2,7 @@ import 'server-only'
 import { createHmac } from 'node:crypto'
 import { z } from 'zod'
 import { createAdmin, createClient } from '@/lib/server'
+import { hasFreshCaptchaVerification } from '@/lib/auth-security'
 import { getGroqApiKey, getMimiRateLimitSecret } from '@/lib/integration-secrets'
 import { protectMimiRequest } from '@/lib/arcjet-mimi'
 import { readBoundedText } from '@/lib/request-body'
@@ -106,14 +107,7 @@ export async function handleGroqChat(req: Request) {
   if (!user) return jsonError('Sign in to chat with Mimi.', 401)
 
   // Defense in depth: the API itself enforces the post-login CAPTCHA gate.
-  const { data: verification, error: verificationError } = await sb
-    .from('member_profiles')
-    .select('captcha_verified_at')
-    .eq('user_id', user.id)
-    .maybeSingle()
-  const verifiedAt = verification?.captcha_verified_at ? Date.parse(verification.captcha_verified_at) : NaN
-  if (verificationError || !Number.isFinite(verifiedAt) || verifiedAt > Date.now() ||
-      Date.now() - verifiedAt >= 24 * 60 * 60 * 1000) {
+  if (!(await hasFreshCaptchaVerification(sb, user.id))) {
     return jsonError('Complete human verification before using Mimi.', 403)
   }
 

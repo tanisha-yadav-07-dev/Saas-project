@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createHmac } from 'node:crypto'
 import { createClient, createAdmin } from '@/lib/server'
+import { hasFreshCaptchaVerification } from '@/lib/auth-security'
 import {
   allowedShopifyScopes,
   encryptShopifyToken,
@@ -103,6 +104,7 @@ export async function GET(request: NextRequest) {
   const sb = await createClient()
   const { data: { user } } = await sb.auth.getUser()
   if (!user || user.id !== context.userId) return fail(request, 'session_changed', context.orgSlug)
+  if (!(await hasFreshCaptchaVerification(sb, user.id))) return fail(request, 'verification_required', context.orgSlug)
 
   const { data: membership } = await sb.from('org_members')
     .select('role').eq('org_id', context.orgId).eq('user_id', user.id).maybeSingle()
