@@ -5,7 +5,7 @@ import { LocalTime, SlotPicker } from '@/components/client'
 import { createClient, getStripe } from '@/lib/server'
 import { MOCK_STORES } from '@/lib/mock-stores'
 import { money } from '@/lib/util'
-import { getIntegrationMode, getStripeSecretKey } from '@/lib/integration-secrets'
+import { getStripeSecretKey } from '@/lib/integration-secrets'
 import { bookSlot, buy, buyMockProduct } from '../../actions'
 
 export default async function Store({ params, searchParams }: {
@@ -19,7 +19,7 @@ export default async function Store({ params, searchParams }: {
     const { checkout, session_id } = await searchParams
     let paymentConfirmed = false
     let sandboxReady = false
-    try { sandboxReady = getIntegrationMode() === 'sandbox' && getStripeSecretKey().startsWith('rk_test_') } catch { /* fail closed */ }
+    try { sandboxReady = getStripeSecretKey().startsWith('rk_test_') } catch { /* fail closed */ }
     if (checkout === 'success' && session_id && sandboxReady) {
       try {
         const session = await getStripe().checkout.sessions.retrieve(session_id)
