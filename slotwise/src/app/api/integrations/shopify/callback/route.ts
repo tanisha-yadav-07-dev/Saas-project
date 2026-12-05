@@ -75,59 +75,6 @@ function fail(request: NextRequest, code: string, slug?: string) {
   return response
 }
 
-async function ensurePrivacyWebhooks(shop: string, accessToken: string, callbackUrl: string) {
-  const endpoint = `https://${shop}/admin/api/${process.env.SHOPIFY_API_VERSION ?? '2026-10'}/graphql.json`
-  const headers = { 'content-type': 'application/json', 'X-Shopify-Access-Token': accessToken }
-  const lookup = await fetch(endpoint, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
-      query: 'query { webhookSubscriptions(first: 100) { edges { node { id topic uri } } } }',
-    }),
-    cache: 'no-store',
-    signal: AbortSignal.timeout(8000),
-  })
-  if (!lookup.ok) throw new Error('Shopify webhook lookup failed')
-  const existing = await lookup.json() as {
-    errors?: unknown[]
-    data?: { webhookSubscriptions?: { edges?: Array<{ node: WebhookNode }> } }
-  }
-  if (existing.errors?.length) throw new Error('Shopify webhook lookup failed')
-
-  const requiredTopics = [
-    'APP_UNINSTALLED',
-    'CUSTOMERS_DATA_REQUEST',
-    'CUSTOMERS_REDACT',
-    'SHOP_REDACT',
-  ]
-  const edges = existing.data?.webhookSubscriptions?.edges ?? []
-  for (const topic of requiredTopics) {
-    if (edges.some(({ node }) => node.topic === topic && node.uri === callbackUrl)) continue
-    const created = await fetch(endpoint, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        query: 'mutation CreateWebhook($topic: WebhookSubscriptionTopic!, $subscription: WebhookSubscriptionInput!) { webhookSubscriptionCreate(topic: $topic, webhookSubscription: $subscription) { userErrors { field message } webhookSubscription { id } } }',
-        variables: {
-          topic,
-          subscription: { uri: callbackUrl, format: 'JSON' },
-        },
-      }),
-      cache: 'no-store',
-      signal: AbortSignal.timeout(8000),
-    })
-    if (!created.ok) throw new Error('Shopify webhook registration failed')
-    const result = await created.json() as {
-      errors?: unknown[]
-      data?: { webhookSubscriptionCreate?: { userErrors?: Array<{ message: string }>; webhookSubscription?: { id: string } | null } }
-    }
-    const registration = result.data?.webhookSubscriptionCreate
-    if (result.errors?.length || registration?.userErrors?.length || !registration?.webhookSubscription?.id) {
-      throw new Error('Shopify webhook registration failed')
-    }
-  }
-}
-
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams
   const shop = params.get('shop')?.toLowerCase() ?? ''
@@ -236,13 +183,6 @@ export async function GET(request: NextRequest) {
     updated_at: new Date().toISOString(),
   }, { onConflict: 'org_id' })
   if (error) return fail(request, 'save_failed', context.orgSlug)
-
-  try {
-    await ensurePrivacyWebhooks(shop, token.access_token, `${site}/api/webhooks/shopify`)
-  } catch {
-    await admin.from('shopify_connections').delete().eq('org_id', context.orgId)
-    return fail(request, 'privacy_webhooks_failed', context.orgSlug)
-  }
 
   const success = NextResponse.redirect(new URL(
     `/dashboard?org=${encodeURIComponent(context.orgSlug)}&shopify=connected`,
