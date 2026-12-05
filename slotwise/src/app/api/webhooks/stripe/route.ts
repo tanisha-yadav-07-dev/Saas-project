@@ -40,6 +40,7 @@ export async function POST(req: Request) {
   } catch {
     return new Response('invalid signature', { status: 400 })
   }
+  if (event.livemode) return new Response('live Stripe events are not accepted', { status: 400 })
 
   // 2. Idempotency: each event id is processed once.
   const db = createAdmin() // 3. Only now do we use the service role to write.
