@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { readBoundedText } from '@/lib/request-body'
 import { createAdmin, createClient } from '@/lib/server'
+import { getTurnstileAllowedHostnames, getTurnstileSecretKey, getTurnstileSiteKey } from '@/lib/integration-secrets'
 
 export const runtime = 'nodejs'
 
@@ -10,19 +11,6 @@ type SiteverifyResponse = {
   action?: string
 }
 
-function allowedHostnames() {
-  const configured = (process.env.TURNSTILE_ALLOWED_HOSTNAMES ?? '')
-    .split(',')
-    .map((value) => value.trim().toLowerCase())
-    .filter(Boolean)
-
-  const values = [...configured]
-  if (process.env.SITE_URL) {
-    try { values.push(new URL(process.env.SITE_URL).hostname.toLowerCase()) } catch {}
-  }
-  if (process.env.VERCEL_URL) values.push(process.env.VERCEL_URL.split(':')[0].toLowerCase())
-  return new Set(values)
-}
 
 export async function POST(request: Request) {
   const origin = request.headers.get('origin')
@@ -34,9 +22,9 @@ export async function POST(request: Request) {
   const { data: { user } } = await sb.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Sign in before verification.' }, { status: 401 })
 
-  const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
-  const secret = process.env.TURNSTILE_SECRET_KEY
-  const hosts = allowedHostnames()
+  const siteKey = getTurnstileSiteKey()
+  const secret = getTurnstileSecretKey()
+  const hosts = new Set(getTurnstileAllowedHostnames())
   if (!siteKey || !secret || hosts.size === 0) {
     return NextResponse.json({ error: 'Human verification is not configured. Please try again later.' }, { status: 503 })
   }
