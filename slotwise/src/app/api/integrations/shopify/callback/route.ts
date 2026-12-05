@@ -55,11 +55,15 @@ function validCallbackHmac(params: URLSearchParams) {
 }
 
 function fail(request: NextRequest, code: string, slug?: string) {
-  const base = siteUrl(request) || request.nextUrl.origin
-  const url = new URL('/dashboard', base)
-  if (slug) url.searchParams.set('org', slug)
-  url.searchParams.set('shopify', code)
-  const response = NextResponse.redirect(url)
+  const base = siteUrl(request)
+  const response = base
+    ? (() => {
+        const url = new URL('/dashboard', base)
+        if (slug) url.searchParams.set('org', slug)
+        url.searchParams.set('shopify', code)
+        return NextResponse.redirect(url)
+      })()
+    : NextResponse.json({ error: 'Shopify integration is not configured.' }, { status: 503 })
   response.headers.set('Cache-Control', 'no-store')
   response.cookies.set('slotwise_shopify_oauth', '', {
     httpOnly: true,
