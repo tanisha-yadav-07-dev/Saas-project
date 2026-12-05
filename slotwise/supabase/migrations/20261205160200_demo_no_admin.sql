@@ -25,6 +25,9 @@ drop view if exists public.order_fulfillment;
 drop function if exists public.order_item_count(uuid);
 drop function if exists public.validate_booking_assignment() cascade;
 
+-- Remove the legacy cross-tenant profile reader; no team directory is part of this demo.
+drop policy if exists profile_read_org_admin on public.profiles;
+
 -- No team, admin, or staff management exists in this demo. Memberships are
 -- created only by the SECURITY DEFINER create_organization() routine; browser
 -- sessions can read their own membership but cannot create, promote, or delete one.

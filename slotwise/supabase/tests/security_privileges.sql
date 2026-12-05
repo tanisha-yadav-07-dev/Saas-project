@@ -1,6 +1,6 @@
 begin;
 
-select plan(43);
+select plan(44);
 
 select ok(
   not has_column_privilege('authenticated', 'public.member_profiles', 'captcha_verified_at', 'INSERT'),
@@ -192,6 +192,15 @@ select ok(
   (select failed_count = 3 and locked_until > now()
    from public.auth_login_attempts where email_hash = repeat('b', 64)),
   'three rejected credentials trigger the temporary lockout'
+);
+
+select ok(
+  not exists (
+    select 1 from pg_policies
+    where schemaname = 'public' and tablename = 'profiles'
+      and policyname = 'profile_read_org_admin'
+  ),
+  'no cross-tenant admin profile reader remains'
 );
 
 select * from finish();

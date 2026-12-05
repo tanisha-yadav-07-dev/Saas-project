@@ -70,7 +70,12 @@ export async function signIn(fd: FormData) {
 
   const identityHash = authIdentityHash(p.data.email)
   const status = await reserveAuthLoginAttempt(identityHash)
-  if (!status.allowed) return back(here, 'err', 'Too many unsuccessful sign-in attempts. Try again in 15 minutes.')
+  if (!status.allowed) {
+    const message = status.retryAfter >= 900
+      ? 'Too many unsuccessful sign-in attempts. Try again in 15 minutes.'
+      : 'Sign-in is already being checked. Wait a few seconds and try again.'
+    return back(here, 'err', message)
+  }
 
   const sb = await createClient()
   let signInError: { code?: string } | null = null
