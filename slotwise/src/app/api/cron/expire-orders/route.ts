@@ -37,7 +37,7 @@ export async function GET(request: Request) {
     if (order.stripe_session_id) {
       try {
         let checkout = await getStripe().checkout.sessions.retrieve(order.stripe_session_id)
-        if (checkout.payment_status === 'paid') {
+        if (checkout.livemode || checkout.payment_status === 'paid') {
           deferred++
           continue
         }
@@ -51,7 +51,7 @@ export async function GET(request: Request) {
         } else if (checkout.status === 'open') {
           checkout = await getStripe().checkout.sessions.expire(order.stripe_session_id)
         }
-        if (checkout.status !== 'expired' && checkout.status !== 'complete') {
+        if (checkout.livemode || (checkout.status !== 'expired' && checkout.status !== 'complete')) {
           deferred++
           continue
         }
