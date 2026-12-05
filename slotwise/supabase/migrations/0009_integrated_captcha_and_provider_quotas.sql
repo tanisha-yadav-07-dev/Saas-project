@@ -183,7 +183,7 @@ create table if not exists public.shopify_oauth_states (
   nonce_hash text primary key check (nonce_hash ~ '^[0-9a-f]{64}$'),
   org_id uuid not null references public.organizations(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
-  shop_domain text not null check (shop_domain ~ '^[a-z0-9][a-z0-9-]*\\.myshopify\\.com$'),
+  shop_domain text not null check (shop_domain ~ '^[a-z0-9][a-z0-9-]*\.myshopify\.com$'),
   expires_at timestamptz not null,
   consumed_at timestamptz,
   created_at timestamptz not null default now()
@@ -196,7 +196,7 @@ create index if not exists shopify_oauth_states_expiry_idx
 
 create table if not exists public.shopify_webhook_events (
   id text primary key check (length(id) between 1 and 200),
-  shop_domain text not null check (shop_domain ~ '^[a-z0-9][a-z0-9-]*\\.myshopify\\.com$'),
+  shop_domain text not null check (shop_domain ~ '^[a-z0-9][a-z0-9-]*\.myshopify\.com$'),
   topic text not null,
   received_at timestamptz not null default now()
 );
@@ -221,7 +221,7 @@ begin
   if p_webhook_id is null or length(p_webhook_id) < 1 or length(p_webhook_id) > 200 then
     raise exception 'INVALID_WEBHOOK_ID';
   end if;
-  if p_shop_domain is null or p_shop_domain !~ '^[a-z0-9][a-z0-9-]*\\.myshopify\\.com$' then
+  if p_shop_domain is null or p_shop_domain !~ '^[a-z0-9][a-z0-9-]*\.myshopify\.com$' then
     raise exception 'INVALID_SHOP_DOMAIN';
   end if;
   if p_topic is null or p_topic not in (
