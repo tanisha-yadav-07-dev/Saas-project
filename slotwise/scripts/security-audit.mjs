@@ -45,7 +45,7 @@ const serverOnlyCapability = /\b(?:createAdmin|getSupabaseSecretKey|getStripeSec
 
 for (const file of textFiles) {
   const content = readFileSync(file, 'utf8')
-  if (file.startsWith('slotwise/src/') && /^\\s*['"]use client['"]/m.test(content) && serverOnlyCapability.test(content)) {
+  if (file.startsWith('slotwise/src/') && /^\s*['"]use client['"]/m.test(content) && serverOnlyCapability.test(content)) {
     violations.push(`${file}: client component references a server-only capability`)
   }
   const lines = content.split(/\r?\n/)
