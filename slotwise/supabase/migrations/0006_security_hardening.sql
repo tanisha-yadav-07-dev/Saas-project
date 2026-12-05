@@ -499,7 +499,7 @@ grant execute on function public.consume_mimi_quota(uuid, text) to service_role;
 -- Idempotency ledger for Shopify mandatory privacy and uninstall webhooks.
 create table if not exists public.shopify_webhook_events (
   id text primary key check (length(id) between 1 and 200),
-  shop_domain text not null check (shop_domain ~ '^[a-z0-9][a-z0-9-]*\\.myshopify\\.com
+  shop_domain text not null check (shop_domain ~ '^[a-z0-9][a-z0-9-]*\.myshopify\.com
 alter table public.shopify_webhook_events enable row level security;
 revoke all on public.shopify_webhook_events from public, anon, authenticated;
 grant all on public.shopify_webhook_events to service_role;
