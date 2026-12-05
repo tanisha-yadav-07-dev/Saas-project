@@ -23,7 +23,6 @@ alter function public.limit_messages() set search_path = pg_catalog, public;
 alter function public.log_change() set search_path = pg_catalog, public;
 alter function public.org_role_of(uuid) set search_path = pg_catalog, public;
 alter function public.revenue_summary(uuid) set search_path = pg_catalog, public;
-alter function public.rls_auto_enable() set search_path = pg_catalog, public;
 alter function public.store_plan(uuid) set search_path = pg_catalog, public;
 alter function public.taken_slots(uuid, timestamptz, timestamptz) set search_path = pg_catalog, public;
 -- Also pin the search path of the non-definer trigger helpers.
