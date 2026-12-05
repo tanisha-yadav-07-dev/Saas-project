@@ -1,6 +1,6 @@
 begin;
 
-select plan(44);
+select plan(46);
 
 select ok(
   not has_column_privilege('authenticated', 'public.member_profiles', 'captcha_verified_at', 'INSERT'),
@@ -201,6 +201,17 @@ select ok(
       and policyname = 'profile_read_org_admin'
   ),
   'no cross-tenant admin profile reader remains'
+);
+
+select ok(
+  not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+              where n.nspname = 'public' and p.proname = 'admin_orders'),
+  'legacy admin order RPC is absent'
+);
+select ok(
+  not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+              where n.nspname = 'public' and p.proname = 'validate_booking_assignment'),
+  'legacy staff assignment trigger function is absent'
 );
 
 select * from finish();
