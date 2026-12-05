@@ -16,8 +16,8 @@ export function getSupabasePublicConfig() {
     publishableKey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY_SANDBOX ?? '',
   }
   if (mode === 'live') return {
-    url: process.env.NEXT_PUBLIC_SUPABASE_URL_LIVE ?? process.env.NEXT_PUBLIC_SUPABASE_URL ?? '',
-    publishableKey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY_LIVE ?? process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '',
+    url: process.env.NEXT_PUBLIC_SUPABASE_URL_LIVE ?? '',
+    publishableKey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY_LIVE ?? '',
   }
   return { url: '', publishableKey: '' }
 }
@@ -25,7 +25,7 @@ export function getSupabasePublicConfig() {
 export function getSupabaseSecretKey(): string {
   const mode = getIntegrationMode()
   if (mode === 'sandbox') return process.env.SUPABASE_SECRET_KEY_SANDBOX ?? ''
-  if (mode === 'live') return process.env.SUPABASE_SECRET_KEY_LIVE ?? process.env.SUPABASE_SECRET_KEY ?? ''
+  if (mode === 'live') return process.env.SUPABASE_SECRET_KEY_LIVE ?? ''
   return ''
 }
 
