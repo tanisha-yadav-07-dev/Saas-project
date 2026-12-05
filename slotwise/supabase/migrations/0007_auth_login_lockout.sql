@@ -17,7 +17,7 @@ create or replace function public.auth_login_reserve(p_email_hash text)
 returns table(locked boolean, retry_after_seconds integer, attempts integer)
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = pg_catalog, public
 as $$
 declare
   v_row public.auth_login_attempts%rowtype;
@@ -76,7 +76,7 @@ create or replace function public.auth_login_failure(p_email_hash text)
 returns void
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = pg_catalog, public
 as $$
 begin
   if p_email_hash is null or p_email_hash !~ '^[0-9a-f]{64}$' then
@@ -95,7 +95,7 @@ create or replace function public.auth_login_clear(p_email_hash text)
 returns void
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = pg_catalog, public
 as $$
 begin
   if p_email_hash is not null and p_email_hash ~ '^[0-9a-f]{64}$' then
