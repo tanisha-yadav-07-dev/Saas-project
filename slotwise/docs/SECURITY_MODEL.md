@@ -23,7 +23,7 @@ Assume an attacker can read the entire repository, migrations, API routes, and d
 
 ## Provider isolation
 
-- Preview and Production use separate Supabase projects and separate suffixed credentials. No legacy unsuffixed Supabase fallback is permitted.
+- The code requires Preview and Production to use separate Supabase projects and separate suffixed credentials. No legacy unsuffixed Supabase fallback is permitted; deployment remains blocked until both environments are configured.
 - Arcjet, Groq, Turnstile, Shopify, Stripe, cron bearer secrets, and login-rate-limit peppers are selected by deployment mode.
 - Stripe is test-only in every deployment. The server rejects `sk_live_` and `rk_live_` credentials; only restricted `rk_test_` keys are accepted.
 - Shopify connections are limited to exact environment-specific development-store allowlists. The app requests only the currently implemented `read_products` scope.
@@ -31,7 +31,7 @@ Assume an attacker can read the entire repository, migrations, API routes, and d
 
 ## API and integration boundaries
 
-- Every mutation validates the authenticated actor and resource ownership server-side.
+- Protected mutations must validate the authenticated actor and resource ownership server-side; each new endpoint must be reviewed against this rule before merge.
 - Request bodies for Mimi and provider webhooks have hard byte limits.
 - Stripe and Shopify webhooks verify signatures against the exact raw body before processing.
 - Webhook processing uses server-only idempotency receipts and database functions.
