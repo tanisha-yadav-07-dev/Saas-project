@@ -7,7 +7,7 @@ import { createAdmin, createClient, getStripe } from '@/lib/server'
 import { MOCK_STORES } from '@/lib/mock-stores'
 import { safeNext, toCents } from '@/lib/util'
 import { getSiteUrl, getStripePriceId, getStripeSecretKey, getStripeWebhookSecret } from '@/lib/integration-secrets'
-import { authIdentityHash, reserveAuthLoginAttempt, clearAuthLoginFailures, recordAuthLoginFailure, requireAuthCaptcha, getSupabaseAuthCaptchaToken } from '@/lib/auth-security'
+import { authIdentityHash, reserveAuthLoginAttempt, clearAuthLoginFailures, recordAuthLoginFailure, releaseAuthLoginAttempt, requireAuthCaptcha, getSupabaseAuthCaptchaToken } from '@/lib/auth-security'
 
 const SITE = () => getSiteUrl()
 const uuid = z.string().uuid()
@@ -73,16 +73,29 @@ export async function signIn(fd: FormData) {
   if (!status.allowed) return back(here, 'err', 'Too many unsuccessful sign-in attempts. Try again in 15 minutes.')
 
   const sb = await createClient()
-  const { error } = await sb.auth.signInWithPassword({ ...p.data, options: { captchaToken } })
-  if (error) {
-    // Count only rejected credentials. CAPTCHA failures, provider outages and rate limits must not lock out a real user.
-    if (error.code === 'invalid_credentials') {
+  let signInError: { code?: string } | null = null
+  try {
+    const result = await sb.auth.signInWithPassword({ ...p.data, options: { captchaToken } })
+    signInError = result.error
+  } catch {
+    try { await releaseAuthLoginAttempt(identityHash) } catch {
+      return back(here, 'err', 'Sign-in is temporarily unavailable. Please try again later.')
+    }
+    return back(here, 'err', 'Sign-in could not be completed. Please try again later.')
+  }
+
+  if (signInError) {
+    if (signInError.code === 'invalid_credentials') {
       try {
         await recordAuthLoginFailure(identityHash)
       } catch {
         return back(here, 'err', 'Sign-in is temporarily unavailable. Please try again later.')
       }
       return back(here, 'err', 'Invalid email or password. After three unsuccessful attempts, sign-in is temporarily paused for 15 minutes.')
+    }
+    // Provider outages, CAPTCHA errors, and account-state errors do not count as bad passwords.
+    try { await releaseAuthLoginAttempt(identityHash) } catch {
+      return back(here, 'err', 'Sign-in is temporarily unavailable. Please try again later.')
     }
     return back(here, 'err', 'Sign-in could not be completed. Verify your email or try again later.')
   }

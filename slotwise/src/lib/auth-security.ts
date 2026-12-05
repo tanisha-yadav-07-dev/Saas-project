@@ -87,6 +87,11 @@ export async function recordAuthLoginFailure(emailHash: string) {
   if (error && process.env.NODE_ENV !== 'development') throw new Error('Authentication security store unavailable')
 }
 
+export async function releaseAuthLoginAttempt(emailHash: string) {
+  const { error } = await createAdmin().rpc('auth_login_release', { p_email_hash: emailHash })
+  if (error && process.env.NODE_ENV !== 'development') throw new Error('Authentication security store unavailable')
+}
+
 export async function clearAuthLoginFailures(emailHash: string) {
   const { error } = await createAdmin().rpc('auth_login_clear', { p_email_hash: emailHash })
   if (error && process.env.NODE_ENV !== 'development') throw new Error('Authentication security store unavailable')

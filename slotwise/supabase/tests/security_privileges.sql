@@ -1,6 +1,6 @@
 begin;
 
-select plan(32);
+select plan(43);
 
 select ok(
   not has_column_privilege('authenticated', 'public.member_profiles', 'captcha_verified_at', 'INSERT'),
@@ -149,6 +149,49 @@ select ok(
       and (coalesce(qual, '') || ' ' || coalesce(with_check, '')) ~* '(^|[^a-z])(admin|staff)([^a-z]|$)'
   ),
   'authorization policies do not recognize admin or staff memberships'
+);
+
+select ok(
+  not has_function_privilege('authenticated', 'public.auth_login_release(text)', 'EXECUTE'),
+  'browser sessions cannot release or manipulate login lockout reservations'
+);
+select ok(
+  has_function_privilege('service_role', 'public.auth_login_release(text)', 'EXECUTE'),
+  'only trusted server code can release login reservations'
+);
+select is(
+  (select locked from public.auth_login_reserve(repeat('a', 64))),
+  false,
+  'first login attempt is reserved'
+);
+select is(
+  (select in_flight_count from public.auth_login_attempts where email_hash = repeat('a', 64)),
+  1,
+  'login reservation increments only the in-flight counter'
+);
+select public.auth_login_release(repeat('a', 64));
+select is(
+  (select in_flight_count from public.auth_login_attempts where email_hash = repeat('a', 64)),
+  0,
+  'provider errors release their in-flight reservation'
+);
+select is(
+  (select failed_count from public.auth_login_attempts where email_hash = repeat('a', 64)),
+  0,
+  'provider errors do not count as failed passwords'
+);
+select is((select locked from public.auth_login_reserve(repeat('b', 64))), false, 'first concurrent attempt is allowed');
+select is((select locked from public.auth_login_reserve(repeat('b', 64))), false, 'second concurrent attempt is allowed');
+select is((select locked from public.auth_login_reserve(repeat('b', 64))), false, 'third concurrent attempt is allowed');
+select is((select locked from public.auth_login_reserve(repeat('b', 64))), true, 'a fourth concurrent attempt is denied');
+
+select public.auth_login_failure(repeat('b', 64));
+select public.auth_login_failure(repeat('b', 64));
+select public.auth_login_failure(repeat('b', 64));
+select ok(
+  (select failed_count = 3 and locked_until > now()
+   from public.auth_login_attempts where email_hash = repeat('b', 64)),
+  'three rejected credentials trigger the temporary lockout'
 );
 
 select * from finish();
