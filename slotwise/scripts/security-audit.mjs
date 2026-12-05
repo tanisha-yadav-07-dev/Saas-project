@@ -13,7 +13,7 @@ const sourceFiles = files.filter((file) =>
   /\.(?:[cm]?[jt]sx?)$/.test(file)
 )
 const textFiles = files.filter((file) =>
-  /\.(?:[cm]?[jt]sx?|mjs|json|ya?ml|md|example)$/.test(file) ||
+  /\.(?:[cm]?[jt]sx?|mjs|json|ya?ml|md|example|sql|toml|ini|conf|sh|css|html|xml|txt)$/.test(file) ||
   file.endsWith('/.env.example')
 )
 
@@ -23,6 +23,12 @@ const secretPatterns = [
   /\bgsk_[A-Za-z0-9_-]{12,}\b/i,
   /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b/i,
   /\bgithub_pat_[A-Za-z0-9_]{20,}\b/i,
+  /\bshp(?:at|ca|pa|ss|rt)_[A-Za-z0-9_-]{12,}\b/i,
+  /\bxox[baprs]-[A-Za-z0-9-]{12,}\b/i,
+  /\bnpm_[A-Za-z0-9]{20,}\b/i,
+  /\bGOCSPX-[A-Za-z0-9_-]{12,}\b/,
+  /\bsk-ant-[A-Za-z0-9_-]{12,}\b/i,
+  /\bSG\.[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,}\b/,
   /\bAKIA[0-9A-Z]{16}\b/,
   /\bAIza[0-9A-Za-z_-]{30,}\b/,
   /\bsb_secret_[A-Za-z0-9_-]{12,}\b/i,
@@ -34,13 +40,19 @@ const hardcodedSecretAssignment = /\b(?:[A-Z0-9_]*(?:API_KEY|API_SECRET|ACCESS_T
 // Runtime application code must not write arbitrary values to logs.
 // In particular, never log errors, request/response objects, headers, env, tokens or provider payloads.
 const unsafeOutput = /\bconsole\b|\blogger\s*\.|\bprocess\s*\.\s*(?:stdout|stderr)\b|\butil\s*\.\s*debuglog\s*\(/
+const publicSecretEnv = /\bNEXT_PUBLIC_[A-Z0-9_]*(?:SECRET|TOKEN|PRIVATE|SERVICE_ROLE|WEBHOOK|API_KEY)\b/i
+const serverOnlyCapability = /\b(?:createAdmin|getSupabaseSecretKey|getStripeSecretKey|getStripeWebhookSecret|getShopifyApiSecret|getShopifyTokenEncryptionKey|getGroqApiKey|getTurnstileSecretKey)\b/
 
 for (const file of textFiles) {
   const content = readFileSync(file, 'utf8')
+  if (file.startsWith('slotwise/src/') && /^\\s*['"]use client['"]/m.test(content) && serverOnlyCapability.test(content)) {
+    violations.push(`${file}: client component references a server-only capability`)
+  }
   const lines = content.split(/\r?\n/)
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
     if (file.startsWith('slotwise/src/') && unsafeOutput.test(line)) violations.push(`${file}:${i + 1}: direct runtime logging is prohibited`)
+    if (publicSecretEnv.test(line)) violations.push(`${file}:${i + 1}: secret-like variable must never use NEXT_PUBLIC_`)
     if (secretPatterns.some((pattern) => pattern.test(line)) || hardcodedSecretAssignment.test(line)) {
       violations.push(`${file}:${i + 1}: possible hard-coded credential detected`)
     }
