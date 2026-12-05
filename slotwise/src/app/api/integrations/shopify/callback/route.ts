@@ -34,7 +34,7 @@ type TokenResponse = {
 type WebhookNode = { id: string; topic: string; uri: string }
 
 function siteUrl(request: NextRequest) {
-  if (process.env.SITE_URL) return process.env.SITE_URL.replace(/\\/$/, '')
+  if (process.env.SITE_URL) return process.env.SITE_URL.replace(/\/$/, '')
   if (process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`
   if (process.env.NODE_ENV !== 'production') return request.nextUrl.origin
   return ''
