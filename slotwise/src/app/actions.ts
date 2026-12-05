@@ -6,10 +6,10 @@ import { back, explain, session } from '@/lib/act'
 import { createAdmin, createClient, getStripe } from '@/lib/server'
 import { MOCK_STORES } from '@/lib/mock-stores'
 import { safeNext, toCents } from '@/lib/util'
-import { getStripePriceId, getStripeSecretKey, getStripeWebhookSecret } from '@/lib/integration-secrets'
+import { getSiteUrl, getStripePriceId, getStripeSecretKey, getStripeWebhookSecret } from '@/lib/integration-secrets'
 import { authIdentityHash, reserveAuthLoginAttempt, clearAuthLoginFailures, recordAuthLoginFailure, requireAuthCaptcha, getSupabaseAuthCaptchaToken } from '@/lib/auth-security'
 
-const SITE = () => process.env.SITE_URL ?? 'http://localhost:3000'
+const SITE = () => getSiteUrl()
 const uuid = z.string().uuid()
 
 const slugOf = (fd: FormData) => {
@@ -48,11 +48,13 @@ const email = z.string().trim().toLowerCase().email().max(254)
 
 export async function googleSignIn(fd: FormData) {
   const next = safeNext(fd.get('next'), '/booking')
+  const site = SITE()
+  if (!site) return back(`/login?next=${encodeURIComponent(next)}`, 'err', 'Sign-in is not configured for this environment.')
   if (!(await requireAuthCaptcha(fd))) return back(`/login?next=${encodeURIComponent(next)}`, 'err', 'Complete human verification before continuing.')
   const sb = await createClient()
   const { data, error } = await sb.auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: `${SITE()}/auth/callback?next=${encodeURIComponent(next)}` },
+    options: { redirectTo: `${site}/auth/callback?next=${encodeURIComponent(next)}` },
   })
   if (error || !data.url) return back(`/login?next=${encodeURIComponent(next)}`, 'err', 'Google sign-in is unavailable right now. Please try again.')
   redirect(data.url)
@@ -97,6 +99,8 @@ export async function signIn(fd: FormData) {
 export async function signUp(fd: FormData) {
   const next = safeNext(fd.get('next'), '/booking')
   const here = `/login?mode=signup&next=${encodeURIComponent(next)}`
+  const site = SITE()
+  if (!site) return back(here, 'err', 'Sign-up is not configured for this environment.')
   const p = z.object({ email, password: z.string().min(12).max(72) }).safeParse(Object.fromEntries(fd))
   if (!p.success) return back(here, 'err', 'Use a valid email and a password between 12 and 72 characters.')
   const captchaToken = getSupabaseAuthCaptchaToken(fd)
@@ -105,7 +109,7 @@ export async function signUp(fd: FormData) {
   const sb = await createClient()
   const { data, error } = await sb.auth.signUp({
     ...p.data,
-    options: { emailRedirectTo: `${SITE()}/auth/callback?next=${encodeURIComponent(next)}`, captchaToken },
+    options: { emailRedirectTo: `${site}/auth/callback?next=${encodeURIComponent(next)}`, captchaToken },
   })
   if (error) return back(here, 'err', 'Could not create that account. Check the details or try again later.')
 
@@ -140,7 +144,8 @@ export async function buyMockProduct(fd: FormData) {
   // Never create a sample-store Checkout Session using a live-mode secret.
   let sandboxKeyReady = false
   try { sandboxKeyReady = getStripeSecretKey().startsWith('rk_test_') } catch { /* fail closed */ }
-  if (process.env.STRIPE_MOCK_CHECKOUT_ENABLED !== 'true' || !sandboxKeyReady || !process.env.SITE_URL) {
+  const site = SITE()
+  if (process.env.STRIPE_MOCK_CHECKOUT_ENABLED !== 'true' || !sandboxKeyReady || !site) {
     return back(here, 'err', 'Demo checkout is not configured. Add the Slotwise Stripe test key and enable mock checkout.')
   }
   if (!(await stripeQuota(user.id, 'checkout'))) {
@@ -166,8 +171,8 @@ export async function buyMockProduct(fd: FormData) {
           product_data: { name: `${store.name} — ${product.name}`, description: product.description },
         },
       }],
-      success_url: `${SITE()}${here}?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${SITE()}${here}?checkout=cancelled`,
+      success_url: `${site}${here}?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${site}${here}?checkout=cancelled`,
     })
     if (!checkout.url) return back(here, 'err', 'Stripe did not return a checkout link.')
     redirect(checkout.url)
@@ -189,6 +194,8 @@ export async function buy(fd: FormData) {
   try { getStripeSecretKey(); getStripeWebhookSecret() } catch {
     return back(here, 'err', 'Secure checkout is not configured for this environment.')
   }
+  const site = SITE()
+  if (!site) return back(here, 'err', 'Checkout is not configured for this environment.')
   if (!(await stripeQuota(user.id, 'checkout'))) {
     return back(here, 'err', 'Too many checkout attempts. Please wait and try again.')
   }
@@ -212,8 +219,8 @@ export async function buy(fd: FormData) {
         quantity: i.quantity,
         price_data: { currency: order!.currency.toLowerCase(), unit_amount: i.unit_cents, product_data: { name: i.products?.name ?? 'Item' } },
       })),
-      success_url: `${SITE()}${here}`,
-      cancel_url: `${SITE()}${here}`,
+      success_url: `${site}${here}`,
+      cancel_url: `${site}${here}`,
     })
     const { data: saved, error: saveError } = await createAdmin().from('orders')
       .update({ stripe_session_id: s.id }).eq('id', orderId).eq('user_id', user.id).eq('status', 'pending').select('id').maybeSingle()
@@ -341,7 +348,7 @@ export async function upgrade(fd: FormData) {
     price = getStripePriceId(p.data.plan)
     getStripeSecretKey()
     getStripeWebhookSecret()
-    billingReady = !!price && !!process.env.SITE_URL
+    billingReady = !!price && !!SITE()
   } catch { /* missing or wrong-mode credentials disable billing */ }
   if (!billingReady) {
     return back(dash(fd), 'err', 'Test billing is not fully configured yet. Please try again later.')
