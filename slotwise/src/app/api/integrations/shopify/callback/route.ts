@@ -31,8 +31,6 @@ type TokenResponse = {
   refresh_token_expires_in?: number
   scope?: string
 }
-type WebhookNode = { id: string; topic: string; uri: string }
-
 function siteUrl(request: NextRequest) {
   if (process.env.SITE_URL) return process.env.SITE_URL.replace(/\/$/, '')
   if (process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`
@@ -125,17 +123,15 @@ export async function GET(request: NextRequest) {
   if (consumeError || !consumedState) return fail(request, 'state_replayed', context.orgSlug)
 
   let apiKey = ''
-  let apiSecret = ''
   let encryptionKey = ''
   const site = siteUrl(request)
   try {
     apiKey = getShopifyApiKey()
-    apiSecret = getShopifyApiSecret()
     encryptionKey = getShopifyTokenEncryptionKey()
   } catch {
     return fail(request, 'not_configured', context.orgSlug)
   }
-  if (!site || !apiKey || !apiSecret || !encryptionKey) return fail(request, 'not_configured', context.orgSlug)
+  if (!site || !apiKey || !encryptionKey) return fail(request, 'not_configured', context.orgSlug)
 
   let token: TokenResponse
   try {
