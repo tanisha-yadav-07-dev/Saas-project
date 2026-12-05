@@ -121,6 +121,36 @@ export async function middleware(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
   const { pathname } = request.nextUrl
 
+  // Complete the second-stage CAPTCHA after authentication (including Google OAuth).
+  // Every protected page and non-webhook API request passes this gate; protected
+  // handlers also verify the timestamp themselves before costly or sensitive work.
+  const captchaExempt =
+    pathname === '/captcha' ||
+    pathname.startsWith('/captcha/') ||
+    pathname === '/api/captcha/verify' ||
+    pathname.startsWith('/auth/') ||
+    pathname.startsWith('/api/webhooks/')
+
+  if (user && !captchaExempt) {
+    const { data: profile, error } = await supabase
+      .from('member_profiles')
+      .select('captcha_verified_at')
+      .eq('user_id', user.id)
+      .maybeSingle()
+
+    const verifiedAt = profile?.captcha_verified_at ? Date.parse(profile.captcha_verified_at) : NaN
+    const isVerified = !error && Number.isFinite(verifiedAt) &&
+      verifiedAt <= Date.now() && Date.now() - verifiedAt < 24 * 60 * 60 * 1000
+
+    if (!isVerified) {
+      const url = request.nextUrl.clone()
+      url.pathname = '/captcha'
+      url.search = ''
+      url.searchParams.set('next', `${pathname}${request.nextUrl.search}`)
+      return applySecurityHeaders(NextResponse.redirect(url), contentSecurityPolicy)
+    }
+  }
+
   if (!user && (pathname === '/scheduled' || pathname.startsWith('/scheduled/'))) {
     const url = request.nextUrl.clone()
     url.pathname = '/scheduled-access'
