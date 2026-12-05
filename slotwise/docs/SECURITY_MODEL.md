@@ -36,7 +36,7 @@ Assume an attacker can read the entire repository, migrations, API routes, and d
 - Stripe and Shopify webhooks verify signatures against the exact raw body before processing.
 - Webhook processing uses server-only idempotency receipts and database functions.
 - Shopify mandatory privacy webhooks must be configured in the Shopify Dev Dashboard or app configuration. The application does not attempt to create mandatory compliance topics through the Admin GraphQL mutation.
-- Mimi has no privileged tools, database access, credentials, or unrestricted execution context. Requests, history, and output tokens are bounded; quota accounting is server-only.
+- Mimi has no privileged tools, database access, credentials, or unrestricted execution context. Requests, history, and output tokens are bounded; quota accounting is server-only. Every user-authored turn included in context is screened by Meta Llama Prompt Guard 2 86M before the primary model call. Unknown classifier responses, provider errors and timeouts fail closed. Model output is checked for common credential formats and prompt markers. See `docs/MIMI_PROMPT_INJECTION.md` for the pipeline, limitations and red-team cases.
 
 ## Logging
 
