@@ -123,15 +123,17 @@ export async function GET(request: NextRequest) {
   if (consumeError || !consumedState) return fail(request, 'state_replayed', context.orgSlug)
 
   let apiKey = ''
+  let apiSecret = ''
   let encryptionKey = ''
   const site = siteUrl(request)
   try {
     apiKey = getShopifyApiKey()
+    apiSecret = getShopifyApiSecret()
     encryptionKey = getShopifyTokenEncryptionKey()
   } catch {
     return fail(request, 'not_configured', context.orgSlug)
   }
-  if (!site || !apiKey || !encryptionKey) return fail(request, 'not_configured', context.orgSlug)
+  if (!site || !apiKey || !apiSecret || !encryptionKey) return fail(request, 'not_configured', context.orgSlug)
 
   let token: TokenResponse
   try {
