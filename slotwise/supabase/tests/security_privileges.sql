@@ -146,7 +146,6 @@ select ok(
   not exists (
     select 1 from pg_policies
     where schemaname = 'public'
-      and tablename in ('org_members', 'bookings', 'orders', 'products', 'subscriptions')
       and (coalesce(qual, '') || ' ' || coalesce(with_check, '')) ~* '(^|[^a-z])(admin|staff)([^a-z]|$)'
   ),
   'authorization policies do not recognize admin or staff memberships'

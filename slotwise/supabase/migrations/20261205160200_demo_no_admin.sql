@@ -77,6 +77,23 @@ drop policy if exists sub_read on public.subscriptions;
 create policy sub_read on public.subscriptions for select
 using (public.is_org_role(org_id, 'owner'));
 
+drop policy if exists resource_read on public.resources;
+create policy resource_read on public.resources for select
+using ((is_active and not is_archived) or public.is_org_role(org_id, 'owner'));
+
+drop policy if exists resource_insert on public.resources;
+create policy resource_insert on public.resources for insert
+with check (public.is_org_role(org_id, 'owner'));
+
+drop policy if exists resource_update on public.resources;
+create policy resource_update on public.resources for update
+using (public.is_org_role(org_id, 'owner'))
+with check (public.is_org_role(org_id, 'owner'));
+
+drop policy if exists audit_read on public.audit_logs;
+create policy audit_read on public.audit_logs for select
+using (public.is_org_role(org_id, 'owner'));
+
 -- The old admin_orders RPC is replaced with an explicitly tenant-owner-scoped projection.
 drop function if exists public.admin_orders(uuid);
 create or replace function public.store_orders(p_org uuid)
