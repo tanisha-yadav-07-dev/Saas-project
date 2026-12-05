@@ -29,14 +29,18 @@ export default function TurnstileField({ siteKey }: { siteKey: string }) {
 
   useEffect(() => {
     if (!ready || !siteKey || !container.current || !window.turnstile) return
-    widgetId.current = window.turnstile.render(container.current, {
-      sitekey: siteKey,
-      action: 'slotwise-auth',
-      theme: 'auto',
-      callback: (value) => setToken(value),
-      'expired-callback': () => setToken(''),
-      'error-callback': () => setToken(''),
-    })
+    try {
+      widgetId.current = window.turnstile.render(container.current, {
+        sitekey: siteKey,
+        action: 'slotwise-auth',
+        theme: 'auto',
+        callback: (value) => setToken(value),
+        'expired-callback': () => setToken(''),
+        'error-callback': () => setToken(''),
+      })
+    } catch {
+      setToken('')
+    }
     return () => {
       if (widgetId.current && window.turnstile) window.turnstile.remove(widgetId.current)
       widgetId.current = null
