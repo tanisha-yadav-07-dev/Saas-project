@@ -13,39 +13,42 @@ function siteUrl(request: NextRequest) {
   return ''
 }
 
-function redirectStatus(request: NextRequest, code: string) {
-  return NextResponse.redirect(new URL(`/dashboard?shopify=${code}`, request.url))
+function redirectStatus(site: string, code: string) {
+  if (!site) return NextResponse.json({ error: 'Shopify integration is not configured.' }, { status: 503 })
+  const url = new URL('/dashboard', site)
+  url.searchParams.set('shopify', code)
+  return NextResponse.redirect(url)
 }
 
 export async function GET(request: NextRequest) {
   const site = siteUrl(request)
   const origin = request.headers.get('origin')
   const fetchSite = request.headers.get('sec-fetch-site')
-  if ((origin && site && origin !== new URL(site).origin) || (fetchSite && fetchSite !== 'same-origin')) {
-    return redirectStatus(request, 'forbidden')
+  if (!site || fetchSite !== 'same-origin' || (origin && origin !== new URL(site).origin)) {
+    return redirectStatus(site, 'forbidden')
   }
 
   let apiKey = ''
   try { apiKey = getShopifyApiKey(); getShopifyApiSecret() } catch { /* fail closed below */ }
-  if (!site || !apiKey) return redirectStatus(request, 'not_configured')
+  if (!site || !apiKey) return redirectStatus(site, 'not_configured')
 
   const orgId = request.nextUrl.searchParams.get('org')
   const shop = request.nextUrl.searchParams.get('shop')?.trim().toLowerCase()
-  if (!orgId || !shop || !isAllowedShopDomain(shop)) return redirectStatus(request, 'invalid_store')
+  if (!orgId || !shop || !isAllowedShopDomain(shop)) return redirectStatus(site, 'invalid_store')
 
   const sb = await createClient()
   const { data: { user } } = await sb.auth.getUser()
-  if (!user) return NextResponse.redirect(new URL('/login?next=%2Fdashboard', request.url))
+  if (!user) return NextResponse.redirect(new URL('/login?next=%2Fdashboard', site))
 
   const { data: membership } = await sb.from('org_members')
     .select('role').eq('org_id', orgId).eq('user_id', user.id).maybeSingle()
-  if (!membership || membership.role !== 'owner') return redirectStatus(request, 'forbidden')
+  if (!membership || membership.role !== 'owner') return redirectStatus(site, 'forbidden')
 
   const { data: org } = await sb.from('organizations').select('id,slug').eq('id', orgId).maybeSingle()
-  if (!org) return redirectStatus(request, 'invalid_store')
+  if (!org) return redirectStatus(site, 'invalid_store')
 
   let scopes: string[]
-  try { scopes = allowedShopifyScopes() } catch { return redirectStatus(request, 'invalid_scopes') }
+  try { scopes = allowedShopifyScopes() } catch { return redirectStatus(site, 'invalid_scopes') }
 
   const nonce = randomBytes(24).toString('base64url')
   const expiresAt = Date.now() + 10 * 60 * 1000
@@ -61,7 +64,7 @@ export async function GET(request: NextRequest) {
   const admin = createAdmin()
   const { error: cleanupError } = await admin.from('shopify_oauth_states')
     .delete().lt('expires_at', new Date().toISOString())
-  if (cleanupError) return redirectStatus(request, 'temporarily_unavailable')
+  if (cleanupError) return redirectStatus(site, 'temporarily_unavailable')
 
   const { error: stateError } = await admin.from('shopify_oauth_states').insert({
     nonce_hash: hashShopifyNonce(nonce),
@@ -70,7 +73,7 @@ export async function GET(request: NextRequest) {
     shop_domain: shop,
     expires_at: new Date(expiresAt).toISOString(),
   })
-  if (stateError) return redirectStatus(request, 'temporarily_unavailable')
+  if (stateError) return redirectStatus(site, 'temporarily_unavailable')
 
   const authorize = new URL(`https://${shop}/admin/oauth/authorize`)
   authorize.searchParams.set('client_id', apiKey)
