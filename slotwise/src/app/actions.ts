@@ -134,14 +134,14 @@ export async function buy(fd: FormData) {
   if (!user) return back(`/login?next=${encodeURIComponent(here)}`, 'err', 'Sign in to check out.')
 
   // Stock is reserved and the price is read inside one DB transaction.
-  const { data: orderId, error } = await sb.rpc('check_and_reserve_inventory', {
-    p_org: p.data.org_id, p_items: [{ product_id: p.data.product, qty: p.data.qty }],
+  const { data: orderId, error } = await createAdmin().rpc('check_and_reserve_inventory', {
+    p_org: p.data.org_id, p_items: [{ product_id: p.data.product, qty: p.data.qty }], p_user: user.id,
   })
   if (error) return back(here, 'err', explain(error))
 
   let url: string | null = null
   try {
-    const { data: order } = await sb.from('orders').select('currency, order_items(quantity, unit_cents, products(name))').eq('id', orderId).single()
+    const { data: order } = await createAdmin().from('orders').select('currency, order_items(quantity, unit_cents, products(name))').eq('id', orderId).eq('user_id', user.id).single()
     const s = await getStripe().checkout.sessions.create({
       mode: 'payment',
       client_reference_id: orderId,
@@ -155,7 +155,12 @@ export async function buy(fd: FormData) {
       success_url: `${SITE()}${here}`,
       cancel_url: `${SITE()}${here}`,
     })
-    await createAdmin().from('orders').update({ stripe_session_id: s.id }).eq('id', orderId)
+    const { data: saved, error: saveError } = await createAdmin().from('orders')
+      .update({ stripe_session_id: s.id }).eq('id', orderId).eq('user_id', user.id).eq('status', 'pending').select('id').maybeSingle()
+    if (saveError || !saved) {
+      await getStripe().checkout.sessions.expire(s.id).catch(() => undefined)
+      throw new Error('Could not safely bind checkout session to order')
+    }
     url = s.url
   } catch {
     await createAdmin().rpc('cancel_pending_order', { p_order: orderId }) // give the stock back
@@ -240,7 +245,7 @@ export async function setOrder(fd: FormData) {
   const p = z.object({ id: uuid, op: z.enum(['fulfill', 'refund']) }).safeParse(Object.fromEntries(fd))
   if (!p.success) return back(dash(fd), 'err', 'Invalid request.')
   const { sb } = await session()
-  const { data: o } = await sb.from('orders').select('org_id, stripe_payment_intent, status').eq('id', p.data.id).maybeSingle()
+  const { data: o } = await sb.from('orders').select('org_id, status').eq('id', p.data.id).maybeSingle()
   // Order status is finance-critical: only a verified owner/admin server action or Stripe webhook may change it.
   if (!o || !(await hasRole(sb, o.org_id, 'owner', 'admin'))) return back(dash(fd), 'err', 'You do not have permission for that.')
 
@@ -253,9 +258,11 @@ export async function setOrder(fd: FormData) {
     )
   }
 
-  if (!o.stripe_payment_intent || !['paid', 'fulfilled'].includes(o.status)) return back(dash(fd), 'err', 'Only paid orders can be refunded.')
+  if (!['paid', 'fulfilled'].includes(o.status)) return back(dash(fd), 'err', 'Only paid orders can be refunded.')
+  const { data: payment } = await createAdmin().from('orders').select('stripe_payment_intent').eq('id', p.data.id).eq('org_id', o.org_id).maybeSingle()
+  if (!payment?.stripe_payment_intent) return back(dash(fd), 'err', 'This order has no refundable Stripe payment.')
   try {
-    await getStripe().refunds.create({ payment_intent: o.stripe_payment_intent }, { idempotencyKey: `refund-${p.data.id}` })
+    await getStripe().refunds.create({ payment_intent: payment.stripe_payment_intent }, { idempotencyKey: `refund-${p.data.id}` })
   } catch {
     return back(dash(fd), 'err', 'Stripe could not process the refund.')
   }
@@ -292,7 +299,7 @@ export async function upgrade(fd: FormData) {
 
   let checkoutUrl: string | null = null
   try {
-    const { data: sub } = await sb.from('subscriptions').select('stripe_customer_id').eq('org_id', p.data.org_id).maybeSingle()
+    const { data: sub } = await createAdmin().from('subscriptions').select('stripe_customer_id').eq('org_id', p.data.org_id).maybeSingle()
     const checkout = await getStripe().checkout.sessions.create({
       mode: 'subscription',
       line_items: [{ price, quantity: 1 }],
