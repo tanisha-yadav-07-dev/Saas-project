@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import CaptchaGate from '@/components/CaptchaGate'
 import { createClient } from '@/lib/server'
 import { safeNext } from '@/lib/util'
+import { getTurnstileSiteKey } from '@/lib/integration-secrets'
 
 export const metadata = {
   title: 'Human verification · slotwise.',
@@ -27,5 +28,5 @@ export default async function CaptchaPage({ searchParams }: {
   if (!error && Number.isFinite(verifiedAt) && verifiedAt <= Date.now() &&
       Date.now() - verifiedAt < 24 * 60 * 60 * 1000) redirect(next)
 
-  return <CaptchaGate siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? ''} next={next} />
+  return <CaptchaGate siteKey={getTurnstileSiteKey()} next={next} />
 }
