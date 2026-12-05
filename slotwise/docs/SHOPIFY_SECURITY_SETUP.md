@@ -25,7 +25,7 @@ Use the exact HTTPS endpoint:
 
 Use the app's configured webhook API version (currently `2026-10`). Shopify documents that mandatory compliance topics must be configured in the Dev Dashboard or app configuration; they cannot be created through the Admin GraphQL webhook-subscription mutation. See:
 - https://shopify.dev/docs/apps/build/webhooks/subscribe
-- https://shopify.dev/docs/api/admin-rest/2026-07/resources/webhook
+- https://shopify.dev/docs/apps/build/privacy-law-compliance
 
 The webhook handler verifies the raw-body HMAC, bounds the payload, restricts shop domains to the environment allowlist, and uses a service-role database function for idempotency and uninstall/redaction processing.
 
