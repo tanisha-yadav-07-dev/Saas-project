@@ -150,14 +150,14 @@ export async function handleGroqChat(req: Request) {
   if (!ip || !rateSecret) return jsonError('Chat is temporarily unavailable. Please try again shortly.', 503)
   const ipHash = createHmac('sha256', rateSecret).update(ip).digest('hex')
 
-  // Server-only atomic shared, per-user and per-IP quota. Unsafe requests are rejected above
-  // and do not consume a paid provider request or a user's quota.
+  // Reserve quota before paid prompt-guard inference so attackers cannot exhaust
+  // the classifier endpoint without consuming the same server-side budget.
   const { data: quota, error: quotaError } = await createAdmin().rpc('consume_mimi_quota', {
     p_user: user.id, p_ip_hash: ipHash,
   })
   if (quotaError) return jsonError('Chat is temporarily unavailable. Please try again shortly.', 503)
-  if (quota === 'user_limit') return jsonError('You have reached the hourly chat limit. Please try again later.', 429, { 'Retry-After': '60' })
-  if (quota === 'ip_limit') return jsonError('This network has reached the hourly chat limit. Please try again later.', 429, { 'Retry-After': '60' })
+  if (quota === 'user_hour_limit' || quota === 'user_daily_limit') return jsonError('You have reached the chat limit. Please try again later.', 429, { 'Retry-After': '60' })
+  if (quota === 'ip_daily_limit') return jsonError('This network has reached the daily chat limit. Please try again later.', 429, { 'Retry-After': '60' })
   if (quota !== 'allowed') return jsonError('Please wait a few seconds and try again.', 429, { 'Retry-After': '15' })
 
 
@@ -211,7 +211,12 @@ export async function handleGroqChat(req: Request) {
   } | null
   const reply = data?.choices?.[0]?.message?.content?.trim()
 
-  return typeof reply === 'string' && reply
-    ? Response.json({ reply })
-    : jsonError('Mimi could not answer right now. Please try again later.', 502)
+  if (typeof reply !== 'string' || !reply) {
+    return jsonError('Mimi could not answer right now. Please try again later.', 502)
+  }
+  if (SECRET_PATTERNS.some((pattern) => pattern.test(reply)) ||
+      /you are mimi, the friendly, safe assistant|strict boundaries:|allowed help:/i.test(reply)) {
+    return Response.json({ reply: REFUSAL })
+  }
+  return Response.json({ reply })
 }
