@@ -12,7 +12,7 @@ revoke execute on all functions in schema public from public, anon, authenticate
 
 -- Harden all existing SECURITY DEFINER routines against search_path shadowing.
 alter function public.book_slot(uuid, timestamptz) set search_path = pg_catalog, public;
-alter function public.cancel_pending_order(uuid) set search_path = pg_catalog, public;
+alter function public.cancel_pending_order(uuid, text) set search_path = pg_catalog, public;
 alter function public.check_schedule() set search_path = pg_catalog, public;
 alter function public.create_organization(text, text, text) set search_path = pg_catalog, public;
 alter function public.enforce_booking() set search_path = pg_catalog, public;
@@ -335,7 +335,7 @@ end;
 $$;
 
 -- Server-owned payment cancellation remains idempotent and cannot be called by browser roles.
-create or replace function public.cancel_pending_order(p_order uuid)
+create or replace function public.cancel_pending_order(p_order uuid, p_session_id text default null)
 returns void
 language plpgsql
 security definer
@@ -346,7 +346,8 @@ begin
     raise exception 'FORBIDDEN: order cancellation is server-only';
   end if;
   update public.orders set status = 'canceled'
-   where id = p_order and status = 'pending';
+   where id = p_order and status = 'pending'
+     and (p_session_id is null or stripe_session_id = p_session_id);
   if found then
     update public.products p
        set stock_count = p.stock_count + i.quantity
@@ -483,7 +484,7 @@ grant execute on function public.revenue_summary(uuid) to authenticated;
 grant execute on function public.admin_orders(uuid) to authenticated;
 grant execute on function public.order_item_count(uuid) to authenticated;
 grant execute on function public.check_and_reserve_inventory(uuid, jsonb, uuid) to service_role;
-grant execute on function public.cancel_pending_order(uuid) to service_role;
+grant execute on function public.cancel_pending_order(uuid, text) to service_role;
 grant execute on function public.consume_mimi_quota(uuid, text) to service_role;
 
 -- Idempotency ledger for Shopify mandatory privacy and uninstall webhooks.

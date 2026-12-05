@@ -27,11 +27,11 @@ select ok(
   'Mimi quota ledger cannot be read anonymously'
 );
 select ok(
-  not has_function_privilege('authenticated', 'public.cancel_pending_order(uuid)', 'EXECUTE'),
+  not has_function_privilege('authenticated', 'public.cancel_pending_order(uuid, text)', 'EXECUTE'),
   'authenticated users cannot cancel arbitrary pending orders'
 );
 select ok(
-  has_function_privilege('service_role', 'public.cancel_pending_order(uuid)', 'EXECUTE'),
+  has_function_privilege('service_role', 'public.cancel_pending_order(uuid, text)', 'EXECUTE'),
   'only trusted server operations retain pending-order cancellation access'
 );
 select ok(
