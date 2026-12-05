@@ -1,6 +1,6 @@
 begin;
 
-select plan(20);
+select plan(27);
 
 select ok(
   not has_column_privilege('authenticated', 'public.member_profiles', 'captcha_verified_at', 'INSERT'),
@@ -95,6 +95,30 @@ select ok(
 select ok(
   (select relrowsecurity from pg_class where oid = 'public.mimi_usage'::regclass),
   'Mimi quota ledger has row-level security enabled'
+);
+select ok(
+  (select relrowsecurity from pg_class where oid = 'public.stripe_api_usage'::regclass),
+  'Stripe quota ledger has row-level security enabled'
+);
+select ok(
+  (select relrowsecurity from pg_class where oid = 'public.shopify_oauth_states'::regclass),
+  'Shopify OAuth state has row-level security enabled'
+);
+select ok(
+  (select relrowsecurity from pg_class where oid = 'public.shopify_webhook_events'::regclass),
+  'Shopify webhook receipts have row-level security enabled'
+);
+select ok(
+  not has_table_privilege('authenticated', 'public.stripe_api_usage', 'SELECT'),
+  'authenticated users cannot read Stripe quota counters'
+);
+select ok(
+  not has_table_privilege('authenticated', 'public.auth_login_attempts', 'SELECT'),
+  'authenticated users cannot read login lockout state'
+);
+select ok(
+  has_table_privilege('service_role', 'public.shopify_connections', 'SELECT'),
+  'trusted server role can access encrypted Shopify connections'
 );
 
 select * from finish();
