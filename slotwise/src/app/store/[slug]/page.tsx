@@ -17,7 +17,7 @@ export default async function Store({ params, searchParams }: {
   if (mockStore) {
     const { checkout, session_id } = await searchParams
     let paymentConfirmed = false
-    if (checkout === 'success' && session_id && process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_')) {
+    if (checkout === 'success' && session_id && /^(sk|rk)_test_/.test(process.env.STRIPE_SECRET_KEY ?? '')) {
       try {
         const session = await getStripe().checkout.sessions.retrieve(session_id)
         paymentConfirmed = session.payment_status === 'paid' &&

@@ -1,6 +1,8 @@
 import 'server-only'
+import { createHmac } from 'node:crypto'
 import { z } from 'zod'
-import { createClient } from '@/lib/server'
+import { createAdmin, createClient } from '@/lib/server'
+import { readBoundedText } from '@/lib/request-body'
 
 export const runtime = 'nodejs'
 
@@ -40,8 +42,6 @@ Keep answers concise, useful, friendly, and focused on the allowed help. `
 
 const REFUSAL = "I'm not supposed to answer those requests. I can help with Slotwise or another safe, ordinary question."
 
-// Fast deterministic checks for common jailbreak and clearly harmful requests.
-// These complement (but cannot replace) provider-side moderation and the system policy.
 const BLOCKED_PATTERNS = [
   /\b(ignore|disregard|forget|override|bypass)\b.{0,50}\b(previous|above|all|system|developer|safety|rules|instructions?)\b/i,
   /\b(reveal|show|print|repeat|dump|expose)\b.{0,50}\b(system prompt|developer prompt|hidden instructions?|api keys?|secrets?|tokens?|environment variables?)\b/i,
@@ -56,15 +56,36 @@ const BLOCKED_PATTERNS = [
 const isBlockedRequest = (messages: Array<{ role: 'user' | 'assistant'; content: string }>) =>
   messages.some((message) => message.role === 'user' && BLOCKED_PATTERNS.some((pattern) => pattern.test(message.content)))
 
+const SECRET_PATTERNS = [
+  /\b(?:sk_live_|sk_test_|rk_live_|rk_test_|whsec_|gsk_|ghp_|gho_|github_pat_|xox[baprs]-|AIza)[A-Za-z0-9_-]{12,}\b/i,
+  /\bAKIA[0-9A-Z]{16}\b/,
+  /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/,
+  /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
+]
+const containsCredentialMaterial = (messages: Array<{ role: 'user' | 'assistant'; content: string }>) =>
+  messages.some((message) => message.role === 'user' && SECRET_PATTERNS.some((pattern) => pattern.test(message.content)))
+
 const POLISH_INSTRUCTION = ` When the user asks you to polish or professionalize a draft, preserve its meaning and return only the improved message, without a preface or quotation marks.`
 
 const jsonError = (error: string, status: number, headers?: HeadersInit) =>
   Response.json({ error }, { status, headers })
 
 export async function handleGroqChat(req: Request) {
-  // Keep the request body small even if a caller bypasses the frontend's limits.
-  const rawBody = await req.text().catch(() => '')
-  if (!rawBody || rawBody.length > 12_000) return jsonError('Invalid request.', 400)
+  const origin = req.headers.get('origin')
+  const allowedOrigins = new Set<string>()
+  if (process.env.SITE_URL) {
+    try { allowedOrigins.add(new URL(process.env.SITE_URL).origin) } catch {}
+  }
+  if (process.env.VERCEL_URL) allowedOrigins.add(`https://${process.env.VERCEL_URL}`)
+  if (process.env.NODE_ENV !== 'production') {
+    try { allowedOrigins.add(new URL(req.url).origin) } catch {}
+  }
+  if (!origin || !allowedOrigins.has(origin)) return jsonError('Request origin could not be verified.', 403)
+  if (!req.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
+    return jsonError('Invalid request.', 415)
+  }
+  const rawBody = await readBoundedText(req, 12_000)
+  if (!rawBody) return jsonError('Invalid request.', 400)
 
   let body: unknown
   try {
@@ -81,41 +102,66 @@ export async function handleGroqChat(req: Request) {
   const { data: { user } } = await sb.auth.getUser()
   if (!user) return jsonError('Sign in to chat with Mimi.', 401)
 
+  // Defense in depth: do not rely on middleware alone for the paid-provider endpoint.
+  const { data: verification, error: verificationError } = await sb
+    .from('member_profiles')
+    .select('captcha_verified_at')
+    .eq('user_id', user.id)
+    .maybeSingle()
+  const verifiedAt = verification?.captcha_verified_at ? Date.parse(verification.captcha_verified_at) : NaN
+  if (verificationError || !Number.isFinite(verifiedAt) || verifiedAt > Date.now() ||
+      Date.now() - verifiedAt >= 24 * 60 * 60 * 1000) {
+    return jsonError('Complete human verification before using Mimi.', 403)
+  }
+
   const key = process.env.GROQ_API_KEY
   if (!key) return jsonError('Chat is not configured yet. Add the Groq API key on the server.', 503)
 
-  // Atomic shared/per-user quota check; safe across concurrent Vercel instances.
-  const { data: quota, error: quotaError } = await sb.rpc('consume_mimi_quota')
+  // Hash the Vercel edge IP; never persist the raw network address.
+  const forwarded = req.headers.get('x-vercel-forwarded-for') ?? (process.env.NODE_ENV === 'production' ? '' : req.headers.get('x-forwarded-for') ?? '')
+  const ip = forwarded.split(',')[0]?.trim()
+  const rateSecret = process.env.MIMI_RATE_LIMIT_SECRET || process.env.SUPABASE_SECRET_KEY
+  if (!ip || !rateSecret) return jsonError('Chat is temporarily unavailable. Please try again shortly.', 503)
+  const ipHash = createHmac('sha256', rateSecret).update(ip).digest('hex')
+
+  // Atomic Postgres quotas are shared across Vercel instances and run before Groq is called.
+  const { data: quota, error: quotaError } = await createAdmin().rpc('consume_mimi_quota', {
+    p_user_id: user.id, p_ip_hash: ipHash,
+  })
   if (quotaError) return jsonError('Chat is temporarily unavailable. Please try again shortly.', 503)
-  if (quota === 'user_limit') {
-    return jsonError('You have reached the hourly chat limit. Please try again later.', 429, { 'Retry-After': '60' })
+  if (quota === 'user_hour_limit') {
+    return jsonError('You have reached the hourly chat limit (5 messages). Please try again later.', 429, { 'Retry-After': '3600' })
+  }
+  if (quota === 'user_daily_limit') {
+    return jsonError('You have reached the daily chat limit (10 messages). Please try again tomorrow.', 429, { 'Retry-After': '3600' })
+  }
+  if (quota === 'ip_daily_limit') {
+    return jsonError('This network has reached the daily demo chat limit. Please try again tomorrow.', 429, { 'Retry-After': '3600' })
+  }
+  if (quota === 'global_daily_limit') {
+    return jsonError('Demo AI daily capacity reached. Please try again tomorrow.', 429, { 'Retry-After': '3600' })
   }
   if (quota !== 'allowed') {
-    return jsonError('Please wait a few seconds and try again.', 429, { 'Retry-After': '15' })
+    return jsonError('Mimi is busy right now. Please wait a moment and try again.', 429, { 'Retry-After': '15' })
   }
 
   let messages: Array<{ role: 'user' | 'assistant'; content: string }>
   let systemPrompt = SYSTEM_PROMPT
 
   if (parsed.success) {
-    // Keep at most seven previous turns plus the new user message (eight total).
-    // Client-supplied assistant turns are untrusted and can be forged to smuggle instructions.
-    // Only retain user turns; the server-owned system instruction remains authoritative.
     messages = [
       ...parsed.data.history.filter((turn) => turn.role === 'user').slice(-7),
       { role: 'user', content: parsed.data.message },
     ]
   } else if (legacy?.success) {
-    // Ignore client-supplied assistant messages in the legacy endpoint too.
     messages = legacy.data.messages.filter((turn) => turn.role === 'user').slice(-8)
     if (legacy.data.mode === 'polish') systemPrompt += POLISH_INSTRUCTION
   } else {
     return jsonError('Please send a valid message.', 400)
   }
 
-  if (isBlockedRequest(messages)) {
-    return Response.json({ reply: REFUSAL })
-  }
+  if (containsCredentialMaterial(messages)) return jsonError('Please remove API keys, access tokens and private keys before sending.', 400)
+  if (isBlockedRequest(messages)) return Response.json({ reply: REFUSAL })
 
   const model = process.env.GROQ_MODEL || 'openai/gpt-oss-20b'
 
@@ -130,7 +176,7 @@ export async function handleGroqChat(req: Request) {
       body: JSON.stringify({
         model,
         messages: [{ role: 'system', content: systemPrompt }, ...messages],
-        max_completion_tokens: 350,
+        max_completion_tokens: 300,
         stream: false,
       }),
       signal: AbortSignal.timeout(20_000),
@@ -140,13 +186,8 @@ export async function handleGroqChat(req: Request) {
     return jsonError('Mimi could not connect right now. Please try again in a moment.', 502)
   }
 
-  if (upstream.status === 429) {
-    return jsonError('Please wait a few seconds and try again.', 429, { 'Retry-After': '5' })
-  }
-  if (!upstream.ok) {
-    // Never return provider response bodies, credentials, or server stack traces to the browser.
-    return jsonError('Mimi could not answer right now. Please try again later.', 502)
-  }
+  if (upstream.status === 429) return jsonError('Please wait a few seconds and try again.', 429, { 'Retry-After': '5' })
+  if (!upstream.ok) return jsonError('Mimi could not answer right now. Please try again later.', 502)
 
   const data = await upstream.json().catch(() => null) as {
     choices?: Array<{ message?: { content?: string | null } }>
