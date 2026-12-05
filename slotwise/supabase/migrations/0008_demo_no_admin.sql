@@ -25,6 +25,58 @@ drop view if exists public.order_fulfillment;
 drop function if exists public.order_item_count(uuid);
 drop function if exists public.validate_booking_assignment() cascade;
 
+-- No team, admin, or staff management exists in this demo. Memberships are
+-- created only by the SECURITY DEFINER create_organization() routine; browser
+-- sessions can read their own membership but cannot create, promote, or delete one.
+revoke insert, update, delete on public.org_members from public, anon, authenticated;
+grant select on public.org_members to authenticated;
+
+-- Remove obsolete elevated-role predicates from every live RLS policy. The role
+-- CHECK constraint below is the database invariant; these policies independently
+-- express the same least-privilege rule rather than relying on that invariant alone.
+drop policy if exists booking_read on public.bookings;
+create policy booking_read on public.bookings for select
+using (user_id = (select auth.uid()) or public.is_org_role(org_id, 'owner'));
+
+drop policy if exists booking_update on public.bookings;
+create policy booking_update on public.bookings for update
+using (public.is_org_role(org_id, 'owner'))
+with check (public.is_org_role(org_id, 'owner'));
+
+drop policy if exists order_read on public.orders;
+create policy order_read on public.orders for select
+using (user_id = (select auth.uid()) or public.is_org_role(org_id, 'owner'));
+
+drop policy if exists order_update on public.orders;
+create policy order_update on public.orders for update
+using (public.is_org_role(org_id, 'owner'))
+with check (public.is_org_role(org_id, 'owner'));
+
+drop policy if exists member_read on public.org_members;
+create policy member_read on public.org_members for select
+using (user_id = (select auth.uid()) or public.is_org_role(org_id, 'owner'));
+
+drop policy if exists member_insert on public.org_members;
+drop policy if exists member_update on public.org_members;
+drop policy if exists member_delete on public.org_members;
+
+drop policy if exists product_read on public.products;
+create policy product_read on public.products for select
+using ((is_active and not is_archived) or public.is_org_role(org_id, 'owner'));
+
+drop policy if exists product_insert on public.products;
+create policy product_insert on public.products for insert
+with check (public.is_org_role(org_id, 'owner'));
+
+drop policy if exists product_update on public.products;
+create policy product_update on public.products for update
+using (public.is_org_role(org_id, 'owner'))
+with check (public.is_org_role(org_id, 'owner'));
+
+drop policy if exists sub_read on public.subscriptions;
+create policy sub_read on public.subscriptions for select
+using (public.is_org_role(org_id, 'owner'));
+
 -- The old admin_orders RPC is replaced with an explicitly tenant-owner-scoped projection.
 drop function if exists public.admin_orders(uuid);
 create or replace function public.store_orders(p_org uuid)

@@ -1,6 +1,6 @@
 begin;
 
-select plan(27);
+select plan(32);
 
 select ok(
   not has_column_privilege('authenticated', 'public.member_profiles', 'captcha_verified_at', 'INSERT'),
@@ -119,6 +119,37 @@ select ok(
 select ok(
   has_table_privilege('service_role', 'public.shopify_connections', 'SELECT'),
   'trusted server role can access encrypted Shopify connections'
+);
+
+
+select ok(
+  not has_table_privilege('authenticated', 'public.org_members', 'INSERT'),
+  'authenticated users cannot create or promote organization memberships'
+);
+select ok(
+  not has_table_privilege('authenticated', 'public.org_members', 'UPDATE'),
+  'authenticated users cannot alter organization membership roles'
+);
+select ok(
+  not has_table_privilege('authenticated', 'public.org_members', 'DELETE'),
+  'authenticated users cannot remove organization memberships'
+);
+select ok(
+  not has_function_privilege('authenticated', 'public.check_and_reserve_inventory(uuid,jsonb,uuid)', 'EXECUTE'),
+  'browser sessions cannot reserve inventory or create payment orders directly'
+);
+select ok(
+  has_function_privilege('service_role', 'public.check_and_reserve_inventory(uuid,jsonb,uuid)', 'EXECUTE'),
+  'only the trusted server can reserve inventory for checkout'
+);
+select ok(
+  not exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename in ('org_members', 'bookings', 'orders', 'products', 'subscriptions')
+      and (coalesce(qual, '') || ' ' || coalesce(with_check, '')) ~* '(^|[^a-z])(admin|staff)([^a-z]|$)'
+  ),
+  'authorization policies do not recognize admin or staff memberships'
 );
 
 select * from finish();
