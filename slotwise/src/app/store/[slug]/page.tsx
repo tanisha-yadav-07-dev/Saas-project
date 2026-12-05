@@ -24,7 +24,8 @@ export default async function Store({ params, searchParams }: {
       try {
         const session = await getStripe().checkout.sessions.retrieve(session_id)
         const productId = session.metadata?.mock_product_id
-        paymentConfirmed = session.payment_status === 'paid' &&
+        paymentConfirmed = session.livemode === false &&
+          session.payment_status === 'paid' &&
           session.mode === 'payment' &&
           session.metadata?.checkout_type === 'slotwise_mock_store' &&
           session.metadata?.mock_store_slug === mockStore.slug &&
