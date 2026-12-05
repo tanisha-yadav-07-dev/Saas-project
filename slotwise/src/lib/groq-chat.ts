@@ -5,6 +5,7 @@ import { createAdmin, createClient } from '@/lib/server'
 import { getGroqApiKey, getMimiRateLimitSecret } from '@/lib/integration-secrets'
 import { protectMimiRequest } from '@/lib/arcjet-mimi'
 import { readBoundedText } from '@/lib/request-body'
+import { classifyMimiPrompt } from '@/lib/mimi-prompt-guard'
 
 export const runtime = 'nodejs'
 
@@ -127,11 +128,11 @@ export async function handleGroqChat(req: Request) {
 
   if (parsed.success) {
     messages = [
-      ...parsed.data.history.filter((turn) => turn.role === 'user').slice(-7),
+      ...parsed.data.history.filter((turn) => turn.role === 'user').slice(-1),
       { role: 'user', content: parsed.data.message },
     ]
   } else if (legacy?.success) {
-    messages = legacy.data.messages.filter((turn) => turn.role === 'user').slice(-8)
+    messages = legacy.data.messages.filter((turn) => turn.role === 'user').slice(-2)
     if (legacy.data.mode === 'polish') systemPrompt += POLISH_INSTRUCTION
   } else {
     return jsonError('Please send a valid message.', 400)
@@ -139,6 +140,16 @@ export async function handleGroqChat(req: Request) {
   if (!messages.length) return jsonError('Please send a valid message.', 400)
   if (containsCredentialMaterial(messages)) return jsonError('Please remove API keys, access tokens and private keys before sending.', 400)
   if (isBlockedRequest(messages)) return Response.json({ reply: REFUSAL })
+
+  // Scan each user-authored turn separately. Never let prior conversation text
+  // bypass screening merely because it was sent in an earlier request.
+  for (const message of messages) {
+    const promptDecision = await classifyMimiPrompt(message.content)
+    if (promptDecision === 'malicious') return Response.json({ reply: REFUSAL })
+    if (promptDecision !== 'benign') {
+      return jsonError('Mimi security checks are temporarily unavailable. Please try again shortly.', 503, { 'Retry-After': '30' })
+    }
+  }
 
   let key = ''
   try { key = getGroqApiKey() } catch { return jsonError('Chat is not configured for this environment.', 503) }
