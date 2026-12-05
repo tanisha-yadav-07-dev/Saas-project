@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, security/hardening-2026-12, security/arcjet-secret-vault, security/auth-captcha-lockout, security/no-platform-admin, security/secret-safe-logging]
+    branches: [main, 'security/**']
 
 permissions:
   contents: read
@@ -29,6 +29,13 @@ jobs:
 
       - name: Enforce secret and logging policy
         run: node scripts/security-audit.mjs
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: slotwise/package-lock.json
 
       - name: Record toolchain
         run: |
