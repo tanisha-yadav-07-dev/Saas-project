@@ -104,3 +104,14 @@ The repository code and Vercel mode selectors do not create provider credentials
 - In Supabase Auth settings, keep refresh-token rotation enabled, keep reuse detection enabled, and set access-token lifetime to 3600 seconds (or lower if the product's refresh behavior is tested). Enable email confirmations and configure the email redirect allow-list to the exact application domains. These are provider-dashboard controls and must be checked in both Preview and Production projects.
 - Middleware adds HSTS in Production, nosniff, frame denial, a restrictive CSP and a Permissions-Policy. Turnstile's script/frame/connect origins are explicitly allow-listed.
 - The database migration is intentionally not applied automatically by this PR. Apply it to the isolated Preview database first, validate lockout and recovery behavior, then apply it to Production during the coordinated release after the prerequisite security migrations.
+
+
+## Secret-safe logging and leak prevention
+
+- Application source must not use `console`, ad-hoc `logger` calls, `process.stdout/stderr`, or debug logging. Do not log request bodies, headers, cookies, authorization values, environment variables, provider responses, webhook payloads, user prompts, tokens, API keys, exception messages, or stack traces.
+- API handlers return fixed, generic error messages and status codes. Never pass raw provider/database errors, upstream response bodies, or exception objects to a browser.
+- Credentials are read only by server-side helpers in `src/lib/integration-secrets.ts`; keep secret-bearing modules server-only. Public status responses may expose only a masked presence indicator, never a value or prefix.
+- `scripts/security-audit.mjs` runs in CI. It fails if a non-example environment file is tracked, known credential formats or hard-coded secret assignments appear in tracked text/config files, or application source introduces direct runtime logging / raw error serialization.
+- CI test environment values are deliberately fake placeholders, not usable credentials. Do not print environment values in workflow steps. GitHub masks configured Actions secrets, but masking is a safety net—not permission to echo them.
+- Treat Vercel build/runtime logs and provider dashboards as separate infrastructure surfaces: mark real environment variables as sensitive, restrict dashboard access, and never add debug output that could print them. If a real credential was ever committed or exposed in logs, revoke/rotate it immediately; deleting the visible line is not enough.
+- Static checks cannot prove the absence of every possible leak in dependencies or provider-managed infrastructure, and this check does not rewrite historical Git commits. Review/rotate any credential suspected of prior exposure.
