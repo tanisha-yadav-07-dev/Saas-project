@@ -47,9 +47,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Invalid webhook signature' }, { status: 401 })
   }
 
-  // Only the four topics registered by OAuth are allowed to trigger processing.
-  // Customer data is not stored by this demo, so the two customer privacy topics
-  // are recorded and acknowledged without exporting or retaining customer records.
+  // Only topics configured for this app in the Shopify Dev Dashboard/app config are processed.
+  // Customer data is not stored by this demo, so privacy topics are acknowledged without
+  // exporting or retaining customer records.
   if (!SUPPORTED_TOPICS.has(topic)) return new NextResponse(null, { status: 200 })
 
   const { data, error } = await createAdmin().rpc('process_shopify_webhook', {
