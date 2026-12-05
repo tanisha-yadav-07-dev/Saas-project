@@ -1,0 +1,101 @@
+begin;
+
+select plan(20);
+
+select ok(
+  not has_column_privilege('authenticated', 'public.member_profiles', 'captcha_verified_at', 'INSERT'),
+  'authenticated users cannot self-insert a CAPTCHA verification timestamp'
+);
+select ok(
+  not has_column_privilege('authenticated', 'public.member_profiles', 'captcha_verified_at', 'UPDATE'),
+  'authenticated users cannot update a CAPTCHA verification timestamp'
+);
+select ok(
+  has_column_privilege('authenticated', 'public.member_profiles', 'full_name', 'INSERT'),
+  'ordinary profile fields remain insertable by the profile owner'
+);
+select ok(
+  not has_table_privilege('authenticated', 'public.mimi_usage', 'SELECT'),
+  'Mimi quota ledger cannot be read by authenticated users'
+);
+select ok(
+  not has_table_privilege('authenticated', 'public.mimi_usage', 'INSERT'),
+  'Mimi quota ledger cannot be forged by authenticated users'
+);
+select ok(
+  not has_table_privilege('anon', 'public.mimi_usage', 'SELECT'),
+  'Mimi quota ledger cannot be read anonymously'
+);
+select ok(
+  not has_function_privilege('authenticated', 'public.cancel_pending_order(uuid)', 'EXECUTE'),
+  'authenticated users cannot cancel arbitrary pending orders'
+);
+select ok(
+  has_function_privilege('service_role', 'public.cancel_pending_order(uuid)', 'EXECUTE'),
+  'only trusted server operations retain pending-order cancellation access'
+);
+select ok(
+  not has_function_privilege('authenticated', 'public.consume_mimi_quota(uuid,text)', 'EXECUTE'),
+  'clients cannot invoke the Mimi quota accounting function'
+);
+select ok(
+  has_function_privilege('service_role', 'public.consume_mimi_quota(uuid,text)', 'EXECUTE'),
+  'server role can reserve Mimi quota'
+);
+select ok(
+  not has_function_privilege('authenticated', 'public.consume_stripe_quota(uuid,text)', 'EXECUTE'),
+  'clients cannot invoke Stripe quota accounting'
+);
+select ok(
+  has_function_privilege('service_role', 'public.consume_stripe_quota(uuid,text)', 'EXECUTE'),
+  'server role can reserve Stripe quota'
+);
+select ok(
+  not has_table_privilege('authenticated', 'public.shopify_connections', 'SELECT'),
+  'Shopify credentials are not readable by browser sessions'
+);
+select ok(
+  not has_table_privilege('authenticated', 'public.shopify_oauth_states', 'SELECT'),
+  'Shopify OAuth replay state is server-only'
+);
+select ok(
+  not has_table_privilege('authenticated', 'public.shopify_webhook_events', 'SELECT'),
+  'Shopify webhook receipts are server-only'
+);
+select ok(
+  not has_function_privilege('authenticated', 'public.process_shopify_webhook(text,text,text)', 'EXECUTE'),
+  'clients cannot invoke Shopify webhook processing'
+);
+select ok(
+  has_function_privilege('service_role', 'public.process_shopify_webhook(text,text,text)', 'EXECUTE'),
+  'server role can process verified Shopify webhooks'
+);
+select ok(
+  not exists (
+    select 1
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public'
+      and c.relkind = 'v'
+      and c.relname in ('assigned_bookings', 'order_fulfillment', 'team')
+  ),
+  'legacy security-definer views are absent after the no-admin migration'
+);
+select ok(
+  exists (
+    select 1
+    from pg_constraint
+    where conrelid = 'public.org_members'::regclass
+      and conname = 'org_members_demo_roles_only'
+      and pg_get_constraintdef(oid) not ilike '%admin%'
+      and pg_get_constraintdef(oid) not ilike '%staff%'
+  ),
+  'database membership constraint excludes platform admin and staff roles'
+);
+select ok(
+  (select relrowsecurity from pg_class where oid = 'public.mimi_usage'::regclass),
+  'Mimi quota ledger has row-level security enabled'
+);
+
+select * from finish();
+rollback;
