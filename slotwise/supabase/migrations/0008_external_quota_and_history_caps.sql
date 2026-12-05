@@ -1,6 +1,9 @@
 -- Server-side quotas for Stripe and Mimi. Raw counters are never browser-readable.
 drop function if exists public.consume_mimi_quota();
 drop function if exists public.consume_mimi_quota(uuid);
+-- PR #12 changes the quota RPC to (uuid, text); drop the exact signature before
+-- changing its argument name to p_user_id (PostgreSQL forbids renaming via CREATE OR REPLACE).
+drop function if exists public.consume_mimi_quota(uuid, text);
 
 create table if not exists public.stripe_api_usage (
   id bigint generated always as identity primary key,
@@ -18,14 +21,14 @@ create or replace function public.consume_stripe_quota(p_user_id uuid, p_action 
 returns text
 language plpgsql
 security definer
-set search_path = public
+set search_path = pg_catalog, public
 as $$
 declare
   uid uuid := p_user_id;
 begin
-  if auth.role() <> 'service_role' then raise exception 'FORBIDDEN'; end if;
+  if auth.role() is distinct from 'service_role' then raise exception 'FORBIDDEN'; end if;
   if uid is null then raise exception 'AUTH_REQUIRED'; end if;
-  if p_action not in ('checkout', 'refund') then raise exception 'INVALID_ACTION'; end if;
+  if p_action is null or p_action not in ('checkout', 'refund') then raise exception 'INVALID_ACTION'; end if;
 
   perform pg_advisory_xact_lock(4815162343);
   delete from public.stripe_api_usage where created_at < now() - interval '2 days';
@@ -68,12 +71,12 @@ create or replace function public.consume_mimi_quota(p_user_id uuid, p_ip_hash t
 returns text
 language plpgsql
 security definer
-set search_path = public
+set search_path = pg_catalog, public
 as $$
 declare
   uid uuid := p_user_id;
 begin
-  if auth.role() <> 'service_role' then raise exception 'FORBIDDEN'; end if;
+  if auth.role() is distinct from 'service_role' then raise exception 'FORBIDDEN'; end if;
   if uid is null then raise exception 'AUTH_REQUIRED'; end if;
   if p_ip_hash is null or p_ip_hash !~ '^[0-9a-f]{64}$' then raise exception 'INVALID_IP_HASH'; end if;
 
@@ -116,7 +119,7 @@ create or replace function public.limit_messages()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = pg_catalog, public
 as $$
 begin
   if new.user_id is distinct from auth.uid() then
@@ -136,7 +139,7 @@ create or replace function public.prune_profile_message_history()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = pg_catalog, public
 as $$
 begin
   delete from public.profile_messages
