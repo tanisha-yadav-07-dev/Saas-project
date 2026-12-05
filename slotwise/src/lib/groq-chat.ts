@@ -141,19 +141,6 @@ export async function handleGroqChat(req: Request) {
   if (containsCredentialMaterial(messages)) return jsonError('Please remove API keys, access tokens and private keys before sending.', 400)
   if (isBlockedRequest(messages)) return Response.json({ reply: REFUSAL })
 
-  // Scan each user-authored turn separately. Never let prior conversation text
-  // bypass screening merely because it was sent in an earlier request.
-  for (const message of messages) {
-    const promptDecision = await classifyMimiPrompt(message.content)
-    if (promptDecision === 'malicious') return Response.json({ reply: REFUSAL })
-    if (promptDecision !== 'benign') {
-      return jsonError('Mimi security checks are temporarily unavailable. Please try again shortly.', 503, { 'Retry-After': '30' })
-    }
-  }
-
-  let key = ''
-  try { key = getGroqApiKey() } catch { return jsonError('Chat is not configured for this environment.', 503) }
-
   // Hash the trusted edge IP with a server secret; never persist the raw address.
   const forwarded = process.env.NODE_ENV === 'production'
     ? (req.headers.get('x-vercel-forwarded-for') ?? '')
@@ -172,6 +159,21 @@ export async function handleGroqChat(req: Request) {
   if (quota === 'user_limit') return jsonError('You have reached the hourly chat limit. Please try again later.', 429, { 'Retry-After': '60' })
   if (quota === 'ip_limit') return jsonError('This network has reached the hourly chat limit. Please try again later.', 429, { 'Retry-After': '60' })
   if (quota !== 'allowed') return jsonError('Please wait a few seconds and try again.', 429, { 'Retry-After': '15' })
+
+
+  // Scan each user-authored turn separately. Never let prior conversation text
+  // bypass screening merely because it was sent in an earlier request.
+  for (const message of messages) {
+    const promptDecision = await classifyMimiPrompt(message.content)
+    if (promptDecision === 'malicious') return Response.json({ reply: REFUSAL })
+    if (promptDecision !== 'benign') {
+      return jsonError('Mimi security checks are temporarily unavailable. Please try again shortly.', 503, { 'Retry-After': '30' })
+    }
+  }
+
+  let key = ''
+  try { key = getGroqApiKey() } catch { return jsonError('Chat is not configured for this environment.', 503) }
+
 
   const model = process.env.GROQ_MODEL || 'openai/gpt-oss-20b'
 
