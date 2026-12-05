@@ -46,7 +46,7 @@ begin
   perform pg_advisory_xact_lock(4815162342);
   delete from public.mimi_usage where created_at < now() - interval '2 days';
 
-  if (select count(*) from public.mimi_usage where created_at > now() - interval '1 minute') >= 30 then
+  if (select count(*) from public.mimi_usage where created_at > now() - interval '1 minute') >= 10 then
     return 'global_limit';
   end if;
   if (select count(*) from public.mimi_usage where created_at > now() - interval '1 day') >= 150 then
