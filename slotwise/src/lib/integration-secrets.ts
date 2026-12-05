@@ -132,6 +132,10 @@ export function getMimiRateLimitSecret(): string {
   return process.env[`MIMI_RATE_LIMIT_SECRET_${mode.toUpperCase()}`] ?? getSupabaseSecretKey()
 }
 
+export function getCronSecret(): string {
+  return selectedSecret('CRON_SECRET')
+}
+
 export function getGroqApiKey(): string {
   const key = selectedSecret('GROQ_API_KEY')
   if (!key) throw new Error('Groq API key is not configured for the selected integration mode')
