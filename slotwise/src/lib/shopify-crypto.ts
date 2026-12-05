@@ -45,7 +45,7 @@ export function hashShopifyNonce(nonce: string) {
 }
 
 export function isAllowedShopDomain(shop: string) {
-  return /^[a-z0-9][a-z0-9-]*\\.myshopify\\.com$/.test(shop) &&
+  return /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(shop) &&
     getShopifyAllowedShops().includes(shop.toLowerCase())
 }
 
