@@ -85,6 +85,46 @@ export function getShopifyTokenEncryptionKey(): string {
   return key
 }
 
+export function getShopifyAllowedShops(): string[] {
+  return selectedSecret('SHOPIFY_ALLOWED_SHOPS')
+    .split(',')
+    .map((value) => value.trim().toLowerCase())
+    .filter(Boolean)
+}
+
+export function getShopifyScopes(): string[] {
+  const allowed = new Set(['read_products'])
+  const scopes = (process.env.SHOPIFY_SCOPES ?? 'read_products')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean)
+  if (!scopes.length || scopes.some((scope) => !allowed.has(scope))) {
+    throw new Error('Only explicitly implemented read-only Shopify scopes are allowed')
+  }
+  return scopes
+}
+
+export function getTurnstileSiteKey(): string {
+  return selectedSecret('NEXT_PUBLIC_TURNSTILE_SITE_KEY')
+}
+
+export function getTurnstileSecretKey(): string {
+  return selectedSecret('TURNSTILE_SECRET_KEY')
+}
+
+export function getTurnstileAllowedHostnames(): string[] {
+  const configured = selectedSecret('TURNSTILE_ALLOWED_HOSTNAMES')
+    .split(',')
+    .map((value) => value.trim().toLowerCase())
+    .filter(Boolean)
+  const values = new Set(configured)
+  if (process.env.SITE_URL) {
+    try { values.add(new URL(process.env.SITE_URL).hostname.toLowerCase()) } catch {}
+  }
+  if (process.env.VERCEL_URL) values.add(process.env.VERCEL_URL.split(':')[0].toLowerCase())
+  return [...values]
+}
+
 export function getMimiRateLimitSecret(): string {
   const mode = getIntegrationMode()
   if (!mode) return ''
@@ -108,6 +148,7 @@ export function integrationReadiness() {
     valid(() => getStripePriceId('pro')) && valid(() => getStripePriceId('enterprise'))
   const shopifyReady = mode !== null &&
     valid(getShopifyApiKey) && valid(getShopifyApiSecret) &&
+    getShopifyAllowedShops().length > 0 &&
     valid(() => {
       const decoded = Buffer.from(getShopifyTokenEncryptionKey(), 'base64')
       if (decoded.length !== 32) throw new Error('Invalid encryption key length')
