@@ -223,6 +223,15 @@ $$;
 -- Server-only Mimi quota. The IP is HMAC-hashed in the application; raw IPs are never stored.
 alter table public.mimi_usage add column if not exists ip_hash text;
 create index if not exists mimi_usage_ip_created_idx on public.mimi_usage (ip_hash, created_at desc);
+
+-- Usage counters are private server-side accounting. Browser roles must not be able
+-- to read or insert rows, because forged rows could exhaust shared abuse quotas.
+alter table public.mimi_usage enable row level security;
+revoke all on public.mimi_usage from public, anon, authenticated;
+grant all on public.mimi_usage to service_role;
+drop policy if exists usage_insert on public.mimi_usage;
+drop policy if exists usage_read on public.mimi_usage;
+
 drop function if exists public.consume_mimi_quota();
 create function public.consume_mimi_quota(p_user uuid, p_ip_hash text)
 returns text
@@ -489,8 +498,14 @@ grant execute on function public.consume_mimi_quota(uuid, text) to service_role;
 
 -- Idempotency ledger for Shopify mandatory privacy and uninstall webhooks.
 create table if not exists public.shopify_webhook_events (
-  id text primary key,
-  shop_domain text not null,
+  id text primary key check (length(id) between 1 and 200),
+  shop_domain text not null check (shop_domain ~ '^[a-z0-9][a-z0-9-]*\\.myshopify\\.com
+alter table public.shopify_webhook_events enable row level security;
+revoke all on public.shopify_webhook_events from public, anon, authenticated;
+grant all on public.shopify_webhook_events to service_role;
+
+commit;
+),
   topic text not null,
   received_at timestamptz not null default now()
 );
