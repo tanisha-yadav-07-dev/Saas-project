@@ -1,12 +1,12 @@
 import { timingSafeEqual } from 'node:crypto'
 import { createAdmin, getStripe } from '@/lib/server'
-import { getStripeSecretKey } from '@/lib/integration-secrets'
+import { getCronSecret, getStripeSecretKey } from '@/lib/integration-secrets'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 function authorized(request: Request) {
-  const secret = process.env.CRON_SECRET
+  const secret = getCronSecret()
   const supplied = request.headers.get('authorization') ?? ''
   if (!secret || !supplied.startsWith('Bearer ')) return false
   const a = Buffer.from(supplied)
