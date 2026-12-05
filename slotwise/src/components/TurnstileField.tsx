@@ -19,13 +19,12 @@ declare global {
   }
 }
 
-export default function TurnstileField() {
+export default function TurnstileField({ siteKey }: { siteKey: string }) {
   const id = useId()
   const container = useRef<HTMLDivElement>(null)
   const widgetId = useRef<string | null>(null)
   const [ready, setReady] = useState(false)
   const [token, setToken] = useState('')
-  const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
 
   useEffect(() => {
     if (!ready || !siteKey || !container.current || !window.turnstile) return
@@ -51,6 +50,7 @@ export default function TurnstileField() {
             src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
             strategy="afterInteractive"
             onReady={() => setReady(true)}
+            onError={() => setToken('')}
           />
           <div id={id} ref={container} aria-label="Human verification" />
           <input type="hidden" name="captchaToken" value={token} />
