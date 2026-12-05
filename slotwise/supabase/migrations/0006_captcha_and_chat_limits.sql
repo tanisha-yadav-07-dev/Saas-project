@@ -3,6 +3,13 @@
 alter table public.member_profiles
   add column if not exists captcha_verified_at timestamptz;
 
+-- The base migration grants table-level INSERT to authenticated users. That would
+-- let a user forge captcha_verified_at on their own profile row, bypassing the gate.
+-- Re-grant INSERT only for ordinary profile fields; verification remains server-only.
+revoke insert on public.member_profiles from public, anon, authenticated;
+grant insert (user_id, persona, full_name, work_start, work_end, work_tz, resume_path, resume_name, onboarded_at)
+  on public.member_profiles to authenticated;
+
 -- Keep the existing shared global guard, and add a daily per-account ceiling.
 -- The function is callable only by authenticated users and derives the user from auth.uid().
 create or replace function public.consume_mimi_quota()
