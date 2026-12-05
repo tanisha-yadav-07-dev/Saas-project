@@ -33,10 +33,10 @@ create or replace function public.process_shopify_uninstall(
 returns text
 language plpgsql
 security definer
-set search_path = public
+set search_path = pg_catalog, public
 as $$
 begin
-  if auth.role() <> 'service_role' then raise exception 'FORBIDDEN'; end if;
+  if auth.role() is distinct from 'service_role' then raise exception 'FORBIDDEN'; end if;
   if p_webhook_id is null or length(p_webhook_id) > 200 then raise exception 'INVALID_WEBHOOK_ID'; end if;
   if p_topic <> 'app/uninstalled' then raise exception 'INVALID_WEBHOOK_TOPIC'; end if;
   if p_shop_domain is null or p_shop_domain !~ '^[a-z0-9][a-z0-9-]*\.myshopify\.com$' then
@@ -46,9 +46,9 @@ begin
   delete from public.shopify_webhook_events
   where received_at < now() - interval '90 days';
 
-  insert into public.shopify_webhook_events(webhook_id, shop_domain, topic)
+  insert into public.shopify_webhook_events(id, shop_domain, topic)
   values (p_webhook_id, p_shop_domain, p_topic)
-  on conflict (webhook_id) do nothing;
+  on conflict (id) do nothing;
 
   if not found then return 'duplicate'; end if;
 
