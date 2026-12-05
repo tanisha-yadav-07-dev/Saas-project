@@ -47,10 +47,11 @@ function selectedSecret(name: string): string {
 }
 
 export function getStripeSecretKey(): string {
-  const mode = getIntegrationMode()
+  // This is a public demo: even the production deployment must use Stripe TEST mode.
+  // Restricted test keys are accepted; live-mode keys are rejected unconditionally.
   const key = selectedSecret('STRIPE_SECRET_KEY')
-  if (!key || (mode === 'sandbox' && !key.startsWith('rk_test_')) || (mode === 'live' && !key.startsWith('rk_live_'))) {
-    throw new Error('Stripe is not configured for the selected integration mode')
+  if (!key || !key.startsWith('rk_test_')) {
+    throw new Error('A restricted Stripe TEST-mode key is required in every environment')
   }
   return key
 }
