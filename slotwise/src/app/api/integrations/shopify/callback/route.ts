@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createHmac } from 'node:crypto'
 import { createClient, createAdmin } from '@/lib/server'
+import { protectIncoming } from '@/lib/arcjet'
 import { hasFreshCaptchaVerification } from '@/lib/auth-security'
 import {
   allowedShopifyScopes,
@@ -75,6 +76,9 @@ function fail(request: NextRequest, code: string, slug?: string) {
 }
 
 export async function GET(request: NextRequest) {
+  const protection = await protectIncoming(request, 'app')
+  if (!protection.allowed) return NextResponse.json({ error: 'Request temporarily unavailable.' }, { status: protection.status, headers: { 'Cache-Control': 'no-store', ...(protection.retryAfter ? { 'Retry-After': protection.retryAfter } : {}) } })
+
   const params = request.nextUrl.searchParams
   const shop = params.get('shop')?.toLowerCase() ?? ''
   const code = params.get('code')
