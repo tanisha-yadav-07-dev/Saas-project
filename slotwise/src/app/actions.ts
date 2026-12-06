@@ -6,6 +6,7 @@ import { back, explain, session } from '@/lib/act'
 import { createAdmin, createClient, getStripe } from '@/lib/server'
 import { MOCK_STORES } from '@/lib/mock-stores'
 import { safeNext, toCents } from '@/lib/util'
+import { protectServerAction } from '@/lib/arcjet'
 
 const SITE = () => {
   const configured = process.env.SITE_URL
@@ -89,6 +90,9 @@ async function verifyTurnstile(token: string): Promise<boolean> {
 }
 
 export async function googleSignIn(fd: FormData) {
+  if ((await protectServerAction('auth')) !== 'allowed') {
+    return back('/login', 'err', 'Authentication is temporarily unavailable or this request was blocked. Please try again later.')
+  }
   const next = safeNext(fd.get('next'), '/booking')
   const token = captchaTokenSchema.safeParse(fd.get('captchaToken'))
   if (!token.success || !(await verifyTurnstile(token.data))) {
@@ -105,6 +109,9 @@ export async function googleSignIn(fd: FormData) {
 }
 
 export async function signIn(fd: FormData) {
+  if ((await protectServerAction('auth')) !== 'allowed') {
+    return back('/login', 'err', 'Authentication is temporarily unavailable or this request was blocked. Please try again later.')
+  }
   const next = safeNext(fd.get('next'), '/booking')
   const here = `/login?next=${encodeURIComponent(next)}`
   const p = z.object({ email, password: z.string().min(1).max(72), captchaToken: captchaTokenSchema }).safeParse(Object.fromEntries(fd))
@@ -120,6 +127,9 @@ export async function signIn(fd: FormData) {
 }
 
 export async function signUp(fd: FormData) {
+  if ((await protectServerAction('auth')) !== 'allowed') {
+    return back('/login', 'err', 'Authentication is temporarily unavailable or this request was blocked. Please try again later.')
+  }
   const next = safeNext(fd.get('next'), '/booking')
   const here = `/login?next=${encodeURIComponent(next)}`
   const p = z.object({ email, password: z.string().min(10).max(72), captchaToken: captchaTokenSchema }).safeParse(Object.fromEntries(fd))
