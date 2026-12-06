@@ -3,26 +3,40 @@ import { createServerClient } from '@supabase/ssr'
 import { createClient as createSupabase } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
 import Stripe from 'stripe'
+import { getSupabasePublicConfig, getSupabaseSecretKey } from '@/lib/supabase-config'
 
 /** Per-request client acting as the signed-in user: every query goes through RLS. */
 export async function createClient() {
   const store = await cookies()
-  return createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
+  const { url, publishableKey } = getSupabasePublicConfig()
+
+  return createServerClient(url, publishableKey, {
     cookies: {
       getAll: () => store.getAll(),
       setAll(list) {
         try {
           list.forEach(({ name, value, options }) =>
-            store.set(name, value, { ...options, httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' }))
-        } catch { /* called from a Server Component: middleware already refreshed the session */ }
+            store.set(name, value, {
+              ...options,
+              httpOnly: true,
+              sameSite: 'lax',
+              secure: process.env.NODE_ENV === 'production',
+            }),
+          )
+        } catch {
+          // Server Components cannot mutate cookies; middleware refreshes the session.
+        }
       },
     },
   })
 }
 
-/** Server-only secret client: bypasses RLS. Never expose this key to browser code. */
+/** Server-only secret client: bypasses RLS. Never import into client components. */
 export function createAdmin() {
-  return createSupabase(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, {
+  const { url } = getSupabasePublicConfig()
+  const secretKey = getSupabaseSecretKey()
+
+  return createSupabase(url, secretKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   })
 }
