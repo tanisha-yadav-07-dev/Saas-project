@@ -1,6 +1,6 @@
 /**
- * Supabase credentials are consumed only by server-side code and middleware.
- * Keep these names free of NEXT_PUBLIC_ so keys are not bundled into browser JS.
+ * Supabase credentials are read only by server-side modules and middleware.
+ * Never prefix these environment variables for client-side bundling.
  */
 
 function jwtRole(value: string): string | null {
@@ -18,16 +18,14 @@ function jwtRole(value: string): string | null {
 }
 
 function isPublishableKey(value: string): boolean {
-  // Current Supabase publishable keys, or legacy anon JWTs.
   return value.startsWith('sb_publishable_') || jwtRole(value) === 'anon'
 }
 
 export function getSupabasePublicConfig() {
-  const rawUrl = process.env.SUPABASE_PROJECT_URL?.trim() || process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()
+  const rawUrl = process.env.SUPABASE_PROJECT_URL?.trim()
   const keyCandidates = [
     process.env.SUPABASE_PUBLISHABLE_KEY?.trim(),
-    process.env.PUBLISHABLE_SUPABASE_URL?.trim(), // Backward compatibility for the user's existing Vercel variable name.
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim(),
+    process.env.PUBLISHABLE_SUPABASE_URL?.trim(),
   ].filter((value): value is string => Boolean(value))
   const publishableKey = keyCandidates.find(isPublishableKey)
 
