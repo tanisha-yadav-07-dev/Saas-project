@@ -34,7 +34,7 @@ export async function GET(request: Request) {
   const admin = createAdmin()
   const [profile, orders, bookings, member, saved, messages, sessions] = await Promise.all([
     admin.from('profiles')
-      .select('id,email,full_name,created_at,updated_at')
+      .select('id,email,full_name,created_at')
       .eq('id', user.id),
     admin.from('orders')
       .select('id,org_id,status,total_cents,currency,created_at,order_items(id,product_id,quantity,unit_cents)')
@@ -43,7 +43,7 @@ export async function GET(request: Request) {
       .select('id,org_id,resource_id,customer_name,start_time,end_time,amount_cents,status,created_at')
       .eq('user_id', user.id),
     admin.from('member_profiles')
-      .select('user_id,persona,full_name,work_start,work_end,work_tz,resume_path,resume_name,onboarded_at,created_at,updated_at')
+      .select('user_id,persona,full_name,work_start,work_end,work_tz,resume_path,resume_name,onboarded_at,created_at')
       .eq('user_id', user.id),
     admin.from('saved_profiles')
       .select('user_id,profile_id,created_at')
