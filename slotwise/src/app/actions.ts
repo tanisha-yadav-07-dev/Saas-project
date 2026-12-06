@@ -42,13 +42,12 @@ const PRODUCTION_APP_HOSTS = new Set([
  * PKCE, so the browser's verifier cookie remains available. Never trust an
  * arbitrary forwarded-host header or reflect an unvalidated Host value.
  */
-async function authOrigin() {
-  const canonical = SITE()
-  if (process.env.NODE_ENV !== 'production') return canonical
+async function authOrigin(): Promise<string | null> {
+  if (process.env.NODE_ENV !== 'production') return SITE()
 
   const host = (await headers()).get('host')?.toLowerCase()
-  if (host && PRODUCTION_APP_HOSTS.has(host)) return `https://${host}`
-  return canonical
+  if (!host || !PRODUCTION_APP_HOSTS.has(host)) return null
+  return `https://${host}`
 }
 
 const slugOf = (fd: FormData) => {
@@ -123,6 +122,7 @@ export async function googleSignIn(fd: FormData) {
   const next = safeNext(fd.get('next'), '/booking')
 
   const callbackOrigin = await authOrigin()
+  if (!callbackOrigin) return back('/login', 'err', 'This website address is not approved for Google sign-in.')
   const sb = await createClient()
   const { data, error } = await sb.auth.signInWithOAuth({
     provider: 'google',
