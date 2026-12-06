@@ -22,7 +22,7 @@ const appProtection = key
         detectBot({
           mode: 'LIVE',
           // Permit verified search crawlers and uptime monitors; block other detected automation.
-          allow: ['CATEGORY:SEARCH_ENGINE', 'CATEGORY:MONITOR'],
+          allow: [],
         }),
         fixedWindow({ mode: 'LIVE', window: '60s', max: 180 }),
       ],
@@ -95,6 +95,9 @@ export async function protectIncoming(request: Request, profile: ProtectionProfi
 
   try {
     const decision = await client.protect(request)
+    if (decision.conclusion === 'ERROR') {
+      return { allowed: false, status: 503, code: 'security_unavailable', retryAfter: '60' }
+    }
     return decision.isDenied() ? denied(decision) : { allowed: true }
   } catch {
     return process.env.NODE_ENV === 'production'
@@ -112,6 +115,45 @@ export async function protectAccountRequest(request: Request, userId: string): P
   }
   try {
     const decision = await accountProtection.protect(request, { userId: await hashCharacteristic(userId) })
+    if (decision.conclusion === 'ERROR') {
+      return { allowed: false, status: 503, code: 'security_unavailable', retryAfter: '60' }
+    }
+    return decision.isDenied() ? denied(decision) : { allowed: true }
+  } catch {
+    return process.env.NODE_ENV === 'production'
+      ? { allowed: false, status: 503, code: 'security_unavailable', retryAfter: '60' }
+      : { allowed: true }
+  }
+}
+
+const exportProtection = key
+  ? arcjet({
+      key,
+      rules: [
+        fixedWindow({
+          mode: 'LIVE',
+          characteristics: ['userId'],
+          window: '1h',
+          max: 3,
+        }),
+      ],
+    })
+  : null
+
+/** Strict per-account limit for high-cost personal-data exports. */
+export async function protectSensitiveExport(request: Request, userId: string): Promise<ProtectionResult> {
+  if (!exportProtection) {
+    return process.env.NODE_ENV === 'production'
+      ? { allowed: false, status: 503, code: 'security_unavailable', retryAfter: '60' }
+      : { allowed: true }
+  }
+  try {
+    const decision = await exportProtection.protect(request, {
+      userId: await hashCharacteristic(userId),
+    })
+    if (decision.conclusion === 'ERROR') {
+      return { allowed: false, status: 503, code: 'security_unavailable', retryAfter: '60' }
+    }
     return decision.isDenied() ? denied(decision) : { allowed: true }
   } catch {
     return process.env.NODE_ENV === 'production'
