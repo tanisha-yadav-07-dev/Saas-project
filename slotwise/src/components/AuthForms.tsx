@@ -21,7 +21,6 @@ export default function AuthForms({
 
   return (
     <>
-      <TurnstileCaptcha siteKey={siteKey} nonce={nonce} onToken={onToken} />
       <form action={googleSignIn} className="stack">
         <input type="hidden" name="next" value={next} />
         <button type="submit" className="btn" style={{ width: '100%', marginBottom: 4 }} disabled={!siteKey}>
