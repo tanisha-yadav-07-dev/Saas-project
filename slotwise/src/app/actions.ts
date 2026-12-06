@@ -1,6 +1,6 @@
 'use server'
 
-import { cookies } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { back, explain, session } from '@/lib/act'
@@ -30,6 +30,26 @@ const SITE = () => {
   return parsed.origin
 }
 const uuid = z.string().uuid()
+
+const PRODUCTION_APP_HOSTS = new Set([
+  'my-saas-project-tanisha-full-stack.vercel.app',
+  'my-saas-project-tanisha-full-stack-web-bba3.vercel.app',
+  'my-saas-project-tanisha-full-stack-git-main-web-bba3.vercel.app',
+])
+
+/**
+ * Keep the OAuth callback on the exact same approved host that initiated
+ * PKCE, so the browser's verifier cookie remains available. Never trust an
+ * arbitrary forwarded-host header or reflect an unvalidated Host value.
+ */
+async function authOrigin() {
+  const canonical = SITE()
+  if (process.env.NODE_ENV !== 'production') return canonical
+
+  const host = (await headers()).get('host')?.toLowerCase()
+  if (host && PRODUCTION_APP_HOSTS.has(host)) return `https://${host}`
+  return canonical
+}
 
 const slugOf = (fd: FormData) => {
   const s = String(fd.get('slug') ?? '')
@@ -102,10 +122,11 @@ export async function googleSignIn(fd: FormData) {
   }
   const next = safeNext(fd.get('next'), '/booking')
 
+  const callbackOrigin = await authOrigin()
   const sb = await createClient()
   const { data, error } = await sb.auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: `${SITE()}/auth/callback?next=${encodeURIComponent(next)}` },
+    options: { redirectTo: `${callbackOrigin}/auth/callback?next=${encodeURIComponent(next)}` },
   })
   if (error || !data.url) return back(`/login?next=${encodeURIComponent(next)}`, 'err', 'Google sign-in is unavailable right now. Please try again.')
   redirect(data.url)
