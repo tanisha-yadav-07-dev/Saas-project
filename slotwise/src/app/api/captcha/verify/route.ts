@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { readBoundedText } from '@/lib/request-body'
 import { createAdmin, createClient } from '@/lib/server'
 import { getTurnstileAllowedHostnames, getTurnstileSecretKey, getTurnstileSiteKey } from '@/lib/integration-secrets'
+import { protectIncoming } from '@/lib/arcjet'
 
 export const runtime = 'nodejs'
 
@@ -13,6 +14,15 @@ type SiteverifyResponse = {
 
 
 export async function POST(request: Request) {
+  // Keep the verification endpoint protected even if the framework proxy is bypassed.
+  const protection = await protectIncoming(request, 'auth')
+  if (!protection.allowed) {
+    return NextResponse.json(
+      { error: 'Verification is temporarily unavailable.' },
+      { status: protection.status, headers: { 'Cache-Control': 'no-store', ...(protection.retryAfter ? { 'Retry-After': protection.retryAfter } : {}) } },
+    )
+  }
+
   const origin = request.headers.get('origin')
   if (!origin || origin !== new URL(request.url).origin) {
     return NextResponse.json({ error: 'Verification request rejected.' }, { status: 403 })
