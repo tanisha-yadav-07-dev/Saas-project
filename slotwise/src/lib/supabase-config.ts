@@ -25,7 +25,7 @@ export function getSupabasePublicConfig() {
   const rawUrl = process.env.SUPABASE_PROJECT_URL?.trim()
   const keyCandidates = [
     process.env.SUPABASE_PUBLISHABLE_KEY?.trim(),
-    process.env.SUPABASE_PUBLISHABLE_KEY_FALLBACK?.trim(),
+    process.env.PUBLISHABLE_SUPABASE_URL?.trim(),
   ].filter((value): value is string => Boolean(value))
   const publishableKey = keyCandidates.find(isPublishableKey)
 
