@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createHmac } from 'node:crypto'
 import { createClient, createAdmin } from '@/lib/server'
 import { encryptShopifyToken, safeEqual, signShopifyState } from '@/lib/shopify-crypto'
+import { protectApiRequest } from '@/lib/arcjet'
 
 export const runtime = 'nodejs'
 
@@ -40,6 +41,8 @@ function fail(request: NextRequest, code: string, slug?: string) {
 }
 
 export async function GET(request: NextRequest) {
+  const rejection = await protectApiRequest(request, 'oauth')
+  if (rejection) return rejection
   const params = request.nextUrl.searchParams
   const shop = params.get('shop')?.toLowerCase() ?? ''
   const code = params.get('code')
