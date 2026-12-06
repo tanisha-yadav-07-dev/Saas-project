@@ -60,7 +60,13 @@ async function verifyTurnstile(token: string): Promise<boolean> {
 
   try {
     const expectedHost = new URL(SITE()).hostname
-    const allowedHosts = new Set([expectedHost])
+    // Exact production aliases owned by this Vercel project. Never trust
+    // arbitrary Host or forwarded-host headers for Siteverify authorization.
+    const allowedHosts = new Set([
+      expectedHost,
+      'my-saas-project-tanisha-full-stack-web-bba3.vercel.app',
+      'my-saas-project-tanisha-full-stack-git-main-web-bba3.vercel.app',
+    ])
     if (process.env.NODE_ENV !== 'production') {
       allowedHosts.add('localhost')
       allowedHosts.add('127.0.0.1')
