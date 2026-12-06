@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdmin, createClient } from '@/lib/server'
+import { protectIncoming } from '@/lib/arcjet'
 import { hasFreshCaptchaVerification } from '@/lib/auth-security'
 import { allowedShopifyScopes, hashShopifyNonce, isAllowedShopDomain, signShopifyState } from '@/lib/shopify-crypto'
 import { getShopifyApiKey, getShopifyApiSecret } from '@/lib/integration-secrets'
@@ -22,6 +23,9 @@ function redirectStatus(site: string, code: string) {
 }
 
 export async function GET(request: NextRequest) {
+  const protection = await protectIncoming(request, 'app')
+  if (!protection.allowed) return NextResponse.json({ error: 'Request temporarily unavailable.' }, { status: protection.status, headers: { 'Cache-Control': 'no-store', ...(protection.retryAfter ? { 'Retry-After': protection.retryAfter } : {}) } })
+
   const site = siteUrl(request)
   const origin = request.headers.get('origin')
   const fetchSite = request.headers.get('sec-fetch-site')
