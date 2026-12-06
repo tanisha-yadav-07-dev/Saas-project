@@ -62,37 +62,6 @@ export async function middleware(request: NextRequest) {
     contentSecurityPolicy,
   )
 
-  // This Vercel production alias is not the canonical hostname authorized for
-  // Turnstile. Redirect it to the fixed SITE_URL origin; never derive the
-  // destination from an untrusted Host header. Preserve path and query.
-  if (
-    process.env.NODE_ENV === 'production' &&
-    request.nextUrl.hostname === 'my-saas-project-tanisha-full-stack-git-main-web-bba3.vercel.app'
-  ) {
-    const configuredSiteUrl = process.env.SITE_URL
-    if (configuredSiteUrl) {
-      try {
-        const canonical = new URL(configuredSiteUrl)
-        if (
-          canonical.protocol === 'https:' &&
-          !canonical.username &&
-          !canonical.password &&
-          canonical.pathname === '/' &&
-          !canonical.search &&
-          !canonical.hash
-        ) {
-          const destination = new URL(
-            `${request.nextUrl.pathname}${request.nextUrl.search}`,
-            canonical.origin,
-          )
-          return applySecurityHeaders(NextResponse.redirect(destination, 308), contentSecurityPolicy)
-        }
-      } catch {
-        // Invalid canonical configuration must not create an unsafe redirect.
-      }
-    }
-  }
-
   const supabase = createServerClient(
     supabaseUrl,
     publishableKey,
