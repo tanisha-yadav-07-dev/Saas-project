@@ -40,6 +40,9 @@ export async function protectMimiRequest(request: Request, userId: string): Prom
   }
   try {
     const decision = await mimiProtection.protect(request, { userId: await hashUserId(userId) })
+    if (decision.conclusion === 'ERROR') {
+      return { allowed: false, status: 503, code: 'security_unavailable', retryAfter: '60' }
+    }
     if (!decision.isDenied()) return { allowed: true }
     if (decision.reason.isSensitiveInfo()) return { allowed: false, status: 400, code: 'sensitive_info' }
     if (decision.reason.isRateLimit()) return { allowed: false, status: 429, code: 'rate_limited', retryAfter: '60' }
