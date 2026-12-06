@@ -1,6 +1,9 @@
 import { createClient } from '@/lib/server'
+import { protectApiRequest } from '@/lib/arcjet'
 
-export async function GET() {
+export async function GET(request: Request) {
+  const rejection = await protectApiRequest(request, 'export')
+  if (rejection) return rejection
   const sb = await createClient()
   const { data: { user } } = await sb.auth.getUser()
   if (!user) return new Response('unauthorized', { status: 401 })

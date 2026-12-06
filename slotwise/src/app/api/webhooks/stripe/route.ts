@@ -1,5 +1,6 @@
 import type Stripe from 'stripe'
 import { createAdmin, getStripe } from '@/lib/server'
+import { protectApiRequest } from '@/lib/arcjet'
 
 export const runtime = 'nodejs'
 
@@ -15,6 +16,8 @@ async function must(q: PromiseLike<{ error: { message: string } | null }>) {
 }
 
 export async function POST(req: Request) {
+  const rejection = await protectApiRequest(req, 'webhook')
+  if (rejection) return rejection
   // 1. Authenticate the sender: HMAC over the RAW body with the endpoint secret.
   const sig = req.headers.get('stripe-signature')
   if (!sig) return new Response('missing signature', { status: 400 })

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/server'
 import { signShopifyState } from '@/lib/shopify-crypto'
+import { protectApiRequest } from '@/lib/arcjet'
 
 export const runtime = 'nodejs'
 
@@ -9,6 +10,8 @@ const SITE = () => (process.env.SITE_URL ?? '').replace(/\/$/, '')
 const SHOP_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9-]*\.myshopify\.com$/
 
 export async function GET(request: NextRequest) {
+  const rejection = await protectApiRequest(request, 'oauth')
+  if (rejection) return rejection
   const site = SITE()
   const apiKey = process.env.SHOPIFY_API_KEY
   const apiSecret = process.env.SHOPIFY_API_SECRET
