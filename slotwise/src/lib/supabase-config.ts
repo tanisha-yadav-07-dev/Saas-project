@@ -44,9 +44,12 @@ export function getSupabasePublicConfig() {
 
   const localDevelopment = process.env.NODE_ENV !== 'production' &&
     (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+  const trustedSupabaseHost = parsed.hostname.endsWith('.supabase.co') &&
+    parsed.hostname !== 'supabase.co'
 
   if (
-    (parsed.protocol !== 'https:' && !localDevelopment) ||
+    (!localDevelopment && (parsed.protocol !== 'https:' || !trustedSupabaseHost || parsed.port !== '')) ||
+    (localDevelopment && !['http:', 'https:'].includes(parsed.protocol)) ||
     !parsed.hostname ||
     parsed.username ||
     parsed.password ||
