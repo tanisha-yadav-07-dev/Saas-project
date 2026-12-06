@@ -7,7 +7,26 @@ import { createAdmin, createClient, getStripe } from '@/lib/server'
 import { MOCK_STORES } from '@/lib/mock-stores'
 import { safeNext, toCents } from '@/lib/util'
 
-const SITE = () => process.env.SITE_URL ?? 'http://localhost:3000'
+const SITE = () => {
+  const configured = process.env.SITE_URL
+  if (!configured) {
+    if (process.env.NODE_ENV !== 'production') return 'http://localhost:3000'
+    throw new Error('SITE_URL is required in production.')
+  }
+
+  const parsed = new URL(configured)
+  const localDevelopment = process.env.NODE_ENV !== 'production' &&
+    ['localhost', '127.0.0.1'].includes(parsed.hostname)
+
+  if (
+    (parsed.protocol !== 'https:' && !(localDevelopment && parsed.protocol === 'http:')) ||
+    parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash
+  ) {
+    throw new Error('SITE_URL must be a trusted origin.')
+  }
+
+  return parsed.origin
+}
 const uuid = z.string().uuid()
 
 const slugOf = (fd: FormData) => {
@@ -31,25 +50,71 @@ async function changed(q: PromiseLike<{ data: unknown[] | null; error: { code?: 
 
 // ───────────── auth ─────────────
 const email = z.string().trim().toLowerCase().email().max(254)
+const captchaTokenSchema = z.string().min(1).max(2048)
+
+async function verifyTurnstile(token: string): Promise<boolean> {
+  const secret = process.env.TURNSTILE_SECRET_KEY
+  if (!secret || token.length > 2048) return false
+
+  try {
+    const expectedHost = new URL(SITE()).hostname
+    const allowedHosts = new Set([expectedHost])
+    if (process.env.NODE_ENV !== 'production') {
+      allowedHosts.add('localhost')
+      allowedHosts.add('127.0.0.1')
+    }
+
+    const body = new URLSearchParams({ secret, response: token })
+    const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body,
+      cache: 'no-store',
+      signal: AbortSignal.timeout(5000),
+    })
+    if (!response.ok) return false
+
+    const result: unknown = await response.json()
+    if (!result || typeof result !== 'object') return false
+
+    const verified = result as { success?: unknown; hostname?: unknown; action?: unknown }
+    return verified.success === true &&
+      typeof verified.hostname === 'string' &&
+      allowedHosts.has(verified.hostname) &&
+      verified.action === 'auth'
+  } catch {
+    // Fail closed: a provider timeout or malformed response must not bypass verification.
+    return false
+  }
+}
 
 export async function googleSignIn(fd: FormData) {
   const next = safeNext(fd.get('next'), '/booking')
+  const token = captchaTokenSchema.safeParse(fd.get('captchaToken'))
+  if (!token.success || !(await verifyTurnstile(token.data))) {
+    return back(`/login?next=${encodeURIComponent(next)}`, 'err', 'Security verification failed. Complete the check and try again.')
+  }
+
   const sb = await createClient()
   const { data, error } = await sb.auth.signInWithOAuth({
     provider: 'google',
     options: { redirectTo: `${SITE()}/auth/callback?next=${encodeURIComponent(next)}` },
   })
-  if (error || !data.url) return back(`/login?next=${encodeURIComponent(next)}`, 'err', 'Google sign-in is unavailable right now. Please use email and password.')
+  if (error || !data.url) return back(`/login?next=${encodeURIComponent(next)}`, 'err', 'Google sign-in is unavailable right now. Please try again.')
   redirect(data.url)
 }
 
 export async function signIn(fd: FormData) {
   const next = safeNext(fd.get('next'), '/booking')
   const here = `/login?next=${encodeURIComponent(next)}`
-  const p = z.object({ email, password: z.string().min(1).max(72) }).safeParse(Object.fromEntries(fd))
-  if (!p.success) return back(here, 'err', 'Enter your email and password.')
+  const p = z.object({ email, password: z.string().min(1).max(72), captchaToken: captchaTokenSchema }).safeParse(Object.fromEntries(fd))
+  if (!p.success) return back(here, 'err', 'Complete the security check and enter your email and password.')
   const sb = await createClient()
-  const { error } = await sb.auth.signInWithPassword(p.data)
+  const { error } = await sb.auth.signInWithPassword({
+    email: p.data.email,
+    password: p.data.password,
+    options: { captchaToken: p.data.captchaToken },
+  })
   if (error) return back(here, 'err', 'Invalid email or password.')
   redirect(next)
 }
@@ -57,12 +122,16 @@ export async function signIn(fd: FormData) {
 export async function signUp(fd: FormData) {
   const next = safeNext(fd.get('next'), '/booking')
   const here = `/login?next=${encodeURIComponent(next)}`
-  const p = z.object({ email, password: z.string().min(10).max(72) }).safeParse(Object.fromEntries(fd))
-  if (!p.success) return back(here, 'err', 'Use a valid email and a password of at least 10 characters.')
+  const p = z.object({ email, password: z.string().min(10).max(72), captchaToken: captchaTokenSchema }).safeParse(Object.fromEntries(fd))
+  if (!p.success) return back(here, 'err', 'Complete the security check and use a valid email and password of at least 10 characters.')
   const sb = await createClient()
   const { data, error } = await sb.auth.signUp({
-    ...p.data,
-    options: { emailRedirectTo: `${SITE()}/auth/callback?next=${encodeURIComponent(next)}` },
+    email: p.data.email,
+    password: p.data.password,
+    options: {
+      emailRedirectTo: `${SITE()}/auth/callback?next=${encodeURIComponent(next)}`,
+      captchaToken: p.data.captchaToken,
+    },
   })
   if (error) return back(here, 'err', 'Could not create that account.')
   if (data.session) redirect(next)
