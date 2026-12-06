@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { createAdmin } from '@/lib/server'
+import { protectApiRequest } from '@/lib/arcjet'
 
 export const runtime = 'nodejs'
 
 export async function POST(request: NextRequest) {
+  const rejection = await protectApiRequest(request, 'webhook')
+  if (rejection) return rejection
   const secret = process.env.SHOPIFY_API_SECRET
   const signature = request.headers.get('x-shopify-hmac-sha256')
   const shop = request.headers.get('x-shopify-shop-domain')?.toLowerCase()
