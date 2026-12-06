@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { getSupabasePublicConfig } from '@/lib/supabase-config'
 
 function applySecurityHeaders(response: NextResponse, contentSecurityPolicy: string) {
   response.headers.set('Content-Security-Policy', contentSecurityPolicy)
@@ -11,7 +12,7 @@ function applySecurityHeaders(response: NextResponse, contentSecurityPolicy: str
 // A per-request nonce authorizes Next.js hydration scripts without unsafe-inline.
 export async function middleware(request: NextRequest) {
   const nonce = btoa(crypto.randomUUID())
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const { url: supabaseUrl, publishableKey } = getSupabasePublicConfig()
   let supabaseOrigin = ''
   let supabaseWebSocketOrigin = ''
 
@@ -62,8 +63,8 @@ export async function middleware(request: NextRequest) {
   )
 
   const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    supabaseUrl,
+    publishableKey,
     {
       cookies: {
         getAll: () => request.cookies.getAll(),
