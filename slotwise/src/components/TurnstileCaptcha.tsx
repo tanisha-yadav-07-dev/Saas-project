@@ -7,9 +7,14 @@ type TurnstileOptions = {
   sitekey: string
   action: string
   theme: 'auto'
+  appearance: 'always'
+  execution: 'render'
+  retry: 'auto'
+  'refresh-expired': 'auto'
+  'refresh-timeout': 'auto'
   callback: (token: string) => void
   'expired-callback': () => void
-  'error-callback': () => void
+  'error-callback': (errorCode: string) => void
 }
 
 declare global {
@@ -33,23 +38,59 @@ export default function TurnstileCaptcha({
   const container = useRef<HTMLDivElement>(null)
   const widgetId = useRef<string | null>(null)
   const [scriptReady, setScriptReady] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!siteKey || !scriptReady || !container.current || !window.turnstile || widgetId.current) return
 
-    widgetId.current = window.turnstile.render(container.current, {
-      sitekey: siteKey,
-      action: 'auth',
-      theme: 'auto',
-      callback: onToken,
-      'expired-callback': () => onToken(''),
-      'error-callback': () => onToken(''),
-    })
+    let active = true
+
+    try {
+      widgetId.current = window.turnstile.render(container.current, {
+        sitekey: siteKey,
+        action: 'auth',
+        theme: 'auto',
+        // Keep the managed widget visible. Cloudflare decides whether an
+        // interactive checkbox challenge is needed from its risk signals.
+        appearance: 'always',
+        execution: 'render',
+        retry: 'auto',
+        'refresh-expired': 'auto',
+        'refresh-timeout': 'auto',
+        callback: (token) => {
+          if (!active) return
+          setError(null)
+          onToken(token)
+        },
+        'expired-callback': () => {
+          if (!active) return
+          onToken('')
+          setError('Security verification expired. Please complete the check again.')
+        },
+        'error-callback': (errorCode) => {
+          if (!active) return
+          onToken('')
+          const safeCode = String(errorCode).slice(0, 16)
+          setError(
+            safeCode === '110200'
+              ? 'This website hostname is not authorized for security verification. Please contact support.'
+              : `Security verification could not complete (code: ${safeCode}). Please retry.`,
+          )
+        },
+      })
+    } catch {
+      onToken('')
+      setError('Security verification could not be initialized. Please reload and try again.')
+    }
 
     return () => {
+      active = false
       if (widgetId.current) {
-        window.turnstile?.remove(widgetId.current)
-        widgetId.current = null
+        try {
+          window.turnstile?.remove(widgetId.current)
+        } finally {
+          widgetId.current = null
+        }
       }
     }
   }, [siteKey, scriptReady, onToken])
@@ -65,8 +106,13 @@ export default function TurnstileCaptcha({
         strategy="afterInteractive"
         nonce={nonce}
         onReady={() => setScriptReady(true)}
+        onError={() => {
+          onToken('')
+          setError('Could not load Cloudflare security verification. Check your connection and reload.')
+        }}
       />
       <div ref={container} aria-label="Security verification" />
+      {error && <p className="flash err" role="alert">{error}</p>}
     </div>
   )
 }
