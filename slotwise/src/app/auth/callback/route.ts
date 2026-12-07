@@ -21,9 +21,8 @@ export async function GET(req: Request) {
     return response
   }
 
-  // Do not exchange the PKCE code or establish a session until the user
-  // completes Turnstile. Keep the one-time code in a short-lived HttpOnly
-  // cookie; the browser never receives it in page markup or client JS.
+  // Keep the one-time authorization code in a short-lived HttpOnly cookie
+  // until the server completes the required verification and PKCE exchange.
   const flow = randomUUID()
   const cookieName = `slotwise_google_oauth_${flow}`
   const verifyUrl = new URL('/auth/verify', url.origin)
