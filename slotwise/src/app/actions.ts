@@ -166,13 +166,22 @@ export async function googleSignIn(fd: FormData) {
 
   const callbackOrigin = await authOrigin()
   if (!callbackOrigin) return back('/login', 'err', 'This website address is not approved for Google sign-in.')
-  const sb = await createClient()
-  const { data, error } = await sb.auth.signInWithOAuth({
-    provider: 'google',
-    options: { redirectTo: `${callbackOrigin}/auth/callback?next=${encodeURIComponent(next)}` },
-  })
-  if (error || !data.url) return back(`/login?next=${encodeURIComponent(next)}`, 'err', 'Google sign-in is unavailable right now. Please try again.')
-  redirect(data.url)
+  let authorizationUrl: string | null = null
+  try {
+    const sb = await createClient()
+    const { data, error } = await sb.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: `${callbackOrigin}/auth/callback?next=${encodeURIComponent(next)}` },
+    })
+    if (!error && data.url) authorizationUrl = data.url
+  } catch {
+    // Do not emit provider or configuration details into application logs.
+  }
+
+  if (!authorizationUrl) {
+    return back(`/login?next=${encodeURIComponent(next)}`, 'err', 'Google sign-in is unavailable right now. Please try again.')
+  }
+  redirect(authorizationUrl)
 }
 
 /**
@@ -216,8 +225,17 @@ export async function completeGoogleSignIn(fd: FormData) {
   // Consume the short-lived code cookie before exchanging it. Supabase also
   // enforces the PKCE verifier and one-time authorization-code semantics.
   cookieStore.delete(cookieName)
-  const { error } = await (await createClient()).auth.exchangeCodeForSession(code)
-  if (error) return back('/login?oauth_error=google', 'err', 'Google sign-in could not be completed. Please try again.')
+  let exchanged = false
+  try {
+    const { error } = await (await createClient()).auth.exchangeCodeForSession(code)
+    exchanged = !error
+  } catch {
+    // Keep auth codes and provider diagnostics out of application logs.
+  }
+
+  if (!exchanged) {
+    return back('/login?oauth_error=google', 'err', 'Google sign-in could not be completed. Please try again.')
+  }
   redirect(next)
 }
 
