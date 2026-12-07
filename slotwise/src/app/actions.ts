@@ -115,21 +115,88 @@ async function verifyTurnstile(token: string): Promise<boolean> {
   }
 }
 
+async function verifyHCaptcha(token: string): Promise<boolean> {
+  const secret = process.env.HCAPTCHA_SECRET_KEY
+  const sitekey = process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY
+  if (!secret || !sitekey || token.length < 1 || token.length > 2048) return false
+
+  try {
+    const body = new URLSearchParams({ secret, response: token, sitekey })
+    const response = await fetch('https://api.hcaptcha.com/siteverify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body,
+      cache: 'no-store',
+      signal: AbortSignal.timeout(8000),
+    })
+    if (!response.ok) return false
+
+    const result: unknown = await response.json()
+    return !!result && typeof result === 'object' &&
+      (result as { success?: unknown }).success === true
+  } catch {
+    // Provider failures, malformed responses, and timeouts deny the action.
+    return false
+  }
+}
+
+/** Require the approved application origin independently of CAPTCHA response metadata. */
+async function isTrustedOAuthActionRequest(): Promise<boolean> {
+  const expectedOrigin = await authOrigin()
+  const origin = (await headers()).get('origin')
+  if (!expectedOrigin || !origin) return false
+
+  try {
+    const parsed = new URL(origin)
+    return parsed.origin === expectedOrigin &&
+      !parsed.username &&
+      !parsed.password &&
+      !parsed.search &&
+      !parsed.hash
+  } catch {
+    return false
+  }
+}
+
 export async function googleSignIn(fd: FormData) {
+  const parsed = z.object({
+    next: z.string().max(2048).optional(),
+    captchaToken: captchaTokenSchema,
+  }).safeParse(Object.fromEntries(fd))
+
+  if (!parsed.success) {
+    return back('/login', 'err', 'Complete Cloudflare security verification before continuing.')
+  }
+
+  // The browser completes Turnstile before submission. Arcjet rate-limits and
+  // shields this server action before it makes an external Siteverify request.
   if ((await protectServerAction('auth')) !== 'allowed') {
     return back('/login', 'err', 'Authentication is temporarily unavailable or this request was blocked. Please try again later.')
   }
-  const next = safeNext(fd.get('next'), '/booking')
+
+  if (!(await verifyTurnstile(parsed.data.captchaToken))) {
+    return back('/login', 'err', 'Cloudflare security verification failed. Complete the check again.')
+  }
+  const next = safeNext(parsed.data.next, '/booking')
 
   const callbackOrigin = await authOrigin()
   if (!callbackOrigin) return back('/login', 'err', 'This website address is not approved for Google sign-in.')
-  const sb = await createClient()
-  const { data, error } = await sb.auth.signInWithOAuth({
-    provider: 'google',
-    options: { redirectTo: `${callbackOrigin}/auth/callback?next=${encodeURIComponent(next)}` },
-  })
-  if (error || !data.url) return back(`/login?next=${encodeURIComponent(next)}`, 'err', 'Google sign-in is unavailable right now. Please try again.')
-  redirect(data.url)
+  let authorizationUrl: string | null = null
+  try {
+    const sb = await createClient()
+    const { data, error } = await sb.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: `${callbackOrigin}/auth/callback?next=${encodeURIComponent(next)}` },
+    })
+    if (!error && data.url) authorizationUrl = data.url
+  } catch {
+    // Do not emit provider or configuration details into application logs.
+  }
+
+  if (!authorizationUrl) {
+    return back(`/login?next=${encodeURIComponent(next)}`, 'err', 'Google sign-in is unavailable right now. Please try again.')
+  }
+  redirect(authorizationUrl)
 }
 
 /**
@@ -142,13 +209,17 @@ export async function completeGoogleSignIn(fd: FormData) {
   const parsed = z.object({
     flow: uuid,
     next: z.string().max(2048).optional(),
-    captchaToken: captchaTokenSchema,
+    hcaptchaToken: captchaTokenSchema,
   }).safeParse(Object.fromEntries(fd))
 
   if (!parsed.success) return back('/login?oauth_error=google', 'err', 'Google sign-in could not be verified. Please try again.')
 
-  const { flow, captchaToken, next: rawNext } = parsed.data
+  const { flow, hcaptchaToken, next: rawNext } = parsed.data
   const next = safeNext(rawNext, '/booking')
+
+  if (!(await isTrustedOAuthActionRequest())) {
+    return back('/login?oauth_error=google', 'err', 'Google sign-in could not be verified. Please start again.')
+  }
   const cookieName = `slotwise_google_oauth_${flow}`
   const cookieStore = await cookies()
   const code = cookieStore.get(cookieName)?.value
@@ -162,15 +233,24 @@ export async function completeGoogleSignIn(fd: FormData) {
     return back(`/auth/verify?flow=${flow}&next=${encodeURIComponent(next)}`, 'err', 'Authentication is temporarily unavailable or this request was blocked. Please retry.')
   }
 
-  if (!(await verifyTurnstile(captchaToken))) {
+  if (!(await verifyHCaptcha(hcaptchaToken))) {
     return back(`/auth/verify?flow=${flow}&next=${encodeURIComponent(next)}`, 'err', 'Security verification failed. Complete the check again.')
   }
 
   // Consume the short-lived code cookie before exchanging it. Supabase also
   // enforces the PKCE verifier and one-time authorization-code semantics.
   cookieStore.delete(cookieName)
-  const { error } = await (await createClient()).auth.exchangeCodeForSession(code)
-  if (error) return back('/login?oauth_error=google', 'err', 'Google sign-in could not be completed. Please try again.')
+  let exchanged = false
+  try {
+    const { error } = await (await createClient()).auth.exchangeCodeForSession(code)
+    exchanged = !error
+  } catch {
+    // Keep auth codes and provider diagnostics out of application logs.
+  }
+
+  if (!exchanged) {
+    return back('/login?oauth_error=google', 'err', 'Google sign-in could not be completed. Please try again.')
+  }
   redirect(next)
 }
 

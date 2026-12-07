@@ -31,14 +31,14 @@ export default async function VerifyGoogleSignIn({
         <div>
           <h2 style={{ margin: 0 }}>One last security check</h2>
           <p className="mute" style={{ margin: '6px 0 18px' }}>
-            Your Google account was selected. Complete Cloudflare verification to finish signing in.
+            Your Google account was selected. Complete the visual hCaptcha challenge to finish signing in.
           </p>
           <Flash />
           <GoogleOAuthVerification
             flow={flow}
             next={next}
             nonce={nonce}
-            siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? ''}
+            siteKey={process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY ?? ''}
           />
         </div>
       </section>

@@ -39,13 +39,13 @@ export async function middleware(request: NextRequest) {
 
   const contentSecurityPolicy = [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://challenges.cloudflare.com${analyticsOrigin}`,
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://challenges.cloudflare.com https://hcaptcha.com https://*.hcaptcha.com${analyticsOrigin}`,
     "script-src-attr 'none'",
-    "style-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline' https://hcaptcha.com https://*.hcaptcha.com",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
-    `connect-src 'self' ${supabaseOrigin} ${supabaseWebSocketOrigin} https://api.stripe.com https://challenges.cloudflare.com`,
-    "frame-src 'self' https://checkout.stripe.com https://js.stripe.com https://challenges.cloudflare.com",
+    `connect-src 'self' ${supabaseOrigin} ${supabaseWebSocketOrigin} https://api.stripe.com https://challenges.cloudflare.com https://hcaptcha.com https://*.hcaptcha.com`,
+    "frame-src 'self' https://checkout.stripe.com https://js.stripe.com https://challenges.cloudflare.com https://hcaptcha.com https://*.hcaptcha.com",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self' https://checkout.stripe.com",
