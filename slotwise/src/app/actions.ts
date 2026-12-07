@@ -159,10 +159,24 @@ async function isTrustedOAuthActionRequest(): Promise<boolean> {
 }
 
 export async function googleSignIn(fd: FormData) {
+  const parsed = z.object({
+    next: z.string().max(2048).optional(),
+    captchaToken: captchaTokenSchema,
+  }).safeParse(Object.fromEntries(fd))
+
+  if (!parsed.success) {
+    return back('/login', 'err', 'Complete Cloudflare security verification before continuing.')
+  }
+
+  // Cloudflare Turnstile must be verified server-side before Arcjet and OAuth.
+  if (!(await verifyTurnstile(parsed.data.captchaToken))) {
+    return back('/login', 'err', 'Cloudflare security verification failed. Complete the check again.')
+  }
+
   if ((await protectServerAction('auth')) !== 'allowed') {
     return back('/login', 'err', 'Authentication is temporarily unavailable or this request was blocked. Please try again later.')
   }
-  const next = safeNext(fd.get('next'), '/booking')
+  const next = safeNext(parsed.data.next, '/booking')
 
   const callbackOrigin = await authOrigin()
   if (!callbackOrigin) return back('/login', 'err', 'This website address is not approved for Google sign-in.')
