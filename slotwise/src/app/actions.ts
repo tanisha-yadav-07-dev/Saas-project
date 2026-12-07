@@ -168,13 +168,14 @@ export async function googleSignIn(fd: FormData) {
     return back('/login', 'err', 'Complete Cloudflare security verification before continuing.')
   }
 
-  // Cloudflare Turnstile must be verified server-side before Arcjet and OAuth.
-  if (!(await verifyTurnstile(parsed.data.captchaToken))) {
-    return back('/login', 'err', 'Cloudflare security verification failed. Complete the check again.')
-  }
-
+  // The browser completes Turnstile before submission. Arcjet rate-limits and
+  // shields this server action before it makes an external Siteverify request.
   if ((await protectServerAction('auth')) !== 'allowed') {
     return back('/login', 'err', 'Authentication is temporarily unavailable or this request was blocked. Please try again later.')
+  }
+
+  if (!(await verifyTurnstile(parsed.data.captchaToken))) {
+    return back('/login', 'err', 'Cloudflare security verification failed. Complete the check again.')
   }
   const next = safeNext(parsed.data.next, '/booking')
 
