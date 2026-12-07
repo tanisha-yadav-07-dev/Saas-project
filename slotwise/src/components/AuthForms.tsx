@@ -37,7 +37,23 @@ export default function AuthForms({
         <input type="hidden" name="captchaToken" value={captchaToken} />
         <label className="field">Email<input name="email" type="email" placeholder="you@example.com" autoComplete="email" autoFocus required /></label>
         <label className="field">Password
-          <input name="password" type="password" placeholder={signup ? 'At least 10 characters' : 'Your password'} minLength={signup ? 10 : 1} autoComplete={signup ? 'new-password' : 'current-password'} required />
+          <input
+            name="password"
+            type="password"
+            placeholder={signup ? 'Create a strong password' : 'Your password'}
+            minLength={signup ? 10 : 1}
+            maxLength={72}
+            pattern={signup ? '(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{10,72}' : undefined}
+            title={signup ? 'Use 10–72 characters with at least one lowercase letter, one uppercase letter, one number and one special character.' : undefined}
+            autoComplete={signup ? 'new-password' : 'current-password'}
+            aria-describedby={signup ? 'signup-password-requirements' : undefined}
+            required
+          />
+          {signup && (
+            <span id="signup-password-requirements" className="mute small">
+              At least 10 characters, including a lowercase letter, an uppercase letter, a number and a special character.
+            </span>
+          )}
         </label>
         <button className="btn blue" style={{ marginTop: 6 }} disabled={emailBlocked}>{signup ? 'Create account' : 'Log in'}</button>
       </form>
