@@ -25,6 +25,8 @@ export function getSupabasePublicConfig() {
   const rawUrl = process.env.SUPABASE_PROJECT_URL?.trim()
   const keyCandidates = [
     process.env.SUPABASE_PUBLISHABLE_KEY?.trim(),
+    // Backward-compatible aliases for existing Vercel environments.
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim(),
     process.env.PUBLISHABLE_SUPABASE_URL?.trim(),
   ].filter((value): value is string => Boolean(value))
   const publishableKey = keyCandidates.find(isPublishableKey)
