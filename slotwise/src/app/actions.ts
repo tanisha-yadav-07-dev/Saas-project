@@ -169,8 +169,14 @@ export async function completeGoogleSignIn(fd: FormData) {
   // Consume the short-lived code cookie before exchanging it. Supabase also
   // enforces the PKCE verifier and one-time authorization-code semantics.
   cookieStore.delete(cookieName)
-  const { error } = await (await createClient()).auth.exchangeCodeForSession(code)
-  if (error) return back('/login?oauth_error=google', 'err', 'Google sign-in could not be completed. Please try again.')
+  const supabase = await createClient()
+  const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code)
+  if (exchangeError) return back('/login?oauth_error=google', 'err', 'Google sign-in could not be completed. Please try again.')
+
+  // Confirm the server can validate the newly established Supabase session
+  // before reporting success or redirecting the browser.
+  const { data: { user }, error: userError } = await supabase.auth.getUser()
+  if (userError || !user) return back('/login?oauth_error=google', 'err', 'Google sign-in could not be confirmed. Please start again.')
   redirect(next)
 }
 
