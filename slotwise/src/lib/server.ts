@@ -41,4 +41,11 @@ export function createAdmin() {
   })
 }
 
-export const getStripe = () => new Stripe(process.env.STRIPE_SECRET_KEY!)
+export const getStripe = () => {
+  const secretKey = process.env.STRIPE_SECRET_KEY
+  // This project is locked to Stripe Test Mode; a live key is rejected.
+  if (!secretKey || !secretKey.startsWith('sk_test_')) {
+    throw new Error('Stripe test-mode configuration is unavailable.')
+  }
+  return new Stripe(secretKey, { maxNetworkRetries: 2, timeout: 10_000 })
+}
