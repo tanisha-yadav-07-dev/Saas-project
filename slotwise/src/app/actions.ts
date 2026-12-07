@@ -115,6 +115,44 @@ async function verifyTurnstile(token: string): Promise<boolean> {
   }
 }
 
+async function verifyHCaptcha(token: string): Promise<boolean> {
+  const secret = process.env.HCAPTCHA_SECRET_KEY
+  const sitekey = process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY
+  if (!secret || !sitekey || token.length > 2048) return false
+
+  try {
+    const body = new URLSearchParams({ secret, response: token, sitekey })
+    const response = await fetch('https://api.hcaptcha.com/siteverify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body,
+      cache: 'no-store',
+      signal: AbortSignal.timeout(8000),
+    })
+    if (!response.ok) return false
+
+    const result: unknown = await response.json()
+    if (!result || typeof result !== 'object') return false
+    const verified = result as { success?: unknown; hostname?: unknown }
+    const allowedHosts = new Set([
+      new URL(SITE()).hostname,
+      'my-saas-project-tanisha-full-stack-web-bba3.vercel.app',
+      'my-saas-project-tanisha-full-stack-git-main-web-bba3.vercel.app',
+    ])
+    if (process.env.NODE_ENV !== 'production') {
+      allowedHosts.add('localhost')
+      allowedHosts.add('127.0.0.1')
+    }
+
+    return verified.success === true &&
+      typeof verified.hostname === 'string' &&
+      allowedHosts.has(verified.hostname)
+  } catch {
+    // Fail closed on missing config, timeout, provider errors, or malformed responses.
+    return false
+  }
+}
+
 export async function googleSignIn(fd: FormData) {
   if ((await protectServerAction('auth')) !== 'allowed') {
     return back('/login', 'err', 'Authentication is temporarily unavailable or this request was blocked. Please try again later.')
@@ -142,12 +180,12 @@ export async function completeGoogleSignIn(fd: FormData) {
   const parsed = z.object({
     flow: uuid,
     next: z.string().max(2048).optional(),
-    captchaToken: captchaTokenSchema,
+    hcaptchaToken: captchaTokenSchema,
   }).safeParse(Object.fromEntries(fd))
 
   if (!parsed.success) return back('/login?oauth_error=google', 'err', 'Google sign-in could not be verified. Please try again.')
 
-  const { flow, captchaToken, next: rawNext } = parsed.data
+  const { flow, hcaptchaToken, next: rawNext } = parsed.data
   const next = safeNext(rawNext, '/booking')
   const cookieName = `slotwise_google_oauth_${flow}`
   const cookieStore = await cookies()
@@ -162,7 +200,7 @@ export async function completeGoogleSignIn(fd: FormData) {
     return back(`/auth/verify?flow=${flow}&next=${encodeURIComponent(next)}`, 'err', 'Authentication is temporarily unavailable or this request was blocked. Please retry.')
   }
 
-  if (!(await verifyTurnstile(captchaToken))) {
+  if (!(await verifyHCaptcha(hcaptchaToken))) {
     return back(`/auth/verify?flow=${flow}&next=${encodeURIComponent(next)}`, 'err', 'Security verification failed. Complete the check again.')
   }
 
