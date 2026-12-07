@@ -21,16 +21,16 @@ export default function GoogleOAuthVerification({
   const onToken = useCallback((token: string) => setCaptchaToken(token), [])
 
   useEffect(() => {
-    if (!captchaToken || submitted.current) return
+    if (!hcaptchaToken || submitted.current) return
     submitted.current = true
     formRef.current?.requestSubmit()
-  }, [captchaToken])
+  }, [hcaptchaToken])
 
   return (
     <form ref={formRef} action={completeGoogleSignIn} className="stack">
       <input type="hidden" name="flow" value={flow} />
       <input type="hidden" name="next" value={next} />
-      <input type="hidden" name="captchaToken" value={captchaToken} />
+      <input type="hidden" name="hcaptchaToken" value={hcaptchaToken} />
       <HCaptchaPuzzle siteKey={siteKey} nonce={nonce} onToken={onToken} />
       <p className="mute small" role="status" aria-live="polite">
         {captchaToken
