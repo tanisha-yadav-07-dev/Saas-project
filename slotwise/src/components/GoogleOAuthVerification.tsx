@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { completeGoogleSignIn } from '@/app/actions'
-import TurnstileCaptcha from '@/components/TurnstileCaptcha'
+import HCaptchaPuzzle from '@/components/HCaptchaPuzzle'
 
 export default function GoogleOAuthVerification({
   flow,
@@ -15,7 +15,7 @@ export default function GoogleOAuthVerification({
   nonce?: string
   siteKey: string
 }) {
-  const [captchaToken, setCaptchaToken] = useState('')
+  const [hcaptchaToken, setCaptchaToken] = useState('')
   const formRef = useRef<HTMLFormElement>(null)
   const submitted = useRef(false)
   const onToken = useCallback((token: string) => setCaptchaToken(token), [])
@@ -31,11 +31,11 @@ export default function GoogleOAuthVerification({
       <input type="hidden" name="flow" value={flow} />
       <input type="hidden" name="next" value={next} />
       <input type="hidden" name="captchaToken" value={captchaToken} />
-      <TurnstileCaptcha siteKey={siteKey} nonce={nonce} onToken={onToken} />
+      <HCaptchaPuzzle siteKey={siteKey} nonce={nonce} onToken={onToken} />
       <p className="mute small" role="status" aria-live="polite">
         {captchaToken
-          ? 'Verification passed. Completing your sign-in…'
-          : 'Complete the security check. Your account will be signed in automatically after verification.'}
+          ? 'Challenge passed. Completing your sign-in…'
+          : 'Solve the visual challenge. Your account will be signed in automatically after verification.'}
       </p>
     </form>
   )
