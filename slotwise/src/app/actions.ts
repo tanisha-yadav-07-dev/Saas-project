@@ -118,7 +118,7 @@ async function verifyTurnstile(token: string): Promise<boolean> {
 async function verifyHCaptcha(token: string): Promise<boolean> {
   const secret = process.env.HCAPTCHA_SECRET_KEY
   const sitekey = process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY
-  if (!secret || !sitekey || token.length > 2048) return false
+  if (!secret || !sitekey || token.length < 1 || token.length > 2048) return false
 
   try {
     const body = new URLSearchParams({ secret, response: token, sitekey })
@@ -132,23 +132,28 @@ async function verifyHCaptcha(token: string): Promise<boolean> {
     if (!response.ok) return false
 
     const result: unknown = await response.json()
-    if (!result || typeof result !== 'object') return false
-    const verified = result as { success?: unknown; hostname?: unknown }
-    const allowedHosts = new Set([
-      new URL(SITE()).hostname,
-      'my-saas-project-tanisha-full-stack-web-bba3.vercel.app',
-      'my-saas-project-tanisha-full-stack-git-main-web-bba3.vercel.app',
-    ])
-    if (process.env.NODE_ENV !== 'production') {
-      allowedHosts.add('localhost')
-      allowedHosts.add('127.0.0.1')
-    }
-
-    return verified.success === true &&
-      typeof verified.hostname === 'string' &&
-      allowedHosts.has(verified.hostname)
+    return !!result && typeof result === 'object' &&
+      (result as { success?: unknown }).success === true
   } catch {
-    // Fail closed on missing config, timeout, provider errors, or malformed responses.
+    // Provider failures, malformed responses, and timeouts deny the action.
+    return false
+  }
+}
+
+/** Require the approved application origin independently of CAPTCHA response metadata. */
+async function isTrustedOAuthActionRequest(): Promise<boolean> {
+  const expectedOrigin = await authOrigin()
+  const origin = (await headers()).get('origin')
+  if (!expectedOrigin || !origin) return false
+
+  try {
+    const parsed = new URL(origin)
+    return parsed.origin === expectedOrigin &&
+      !parsed.username &&
+      !parsed.password &&
+      !parsed.search &&
+      !parsed.hash
+  } catch {
     return false
   }
 }
@@ -187,6 +192,10 @@ export async function completeGoogleSignIn(fd: FormData) {
 
   const { flow, hcaptchaToken, next: rawNext } = parsed.data
   const next = safeNext(rawNext, '/booking')
+
+  if (!(await isTrustedOAuthActionRequest())) {
+    return back('/login?oauth_error=google', 'err', 'Google sign-in could not be verified. Please start again.')
+  }
   const cookieName = `slotwise_google_oauth_${flow}`
   const cookieStore = await cookies()
   const code = cookieStore.get(cookieName)?.value
