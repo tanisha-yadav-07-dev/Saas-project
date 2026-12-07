@@ -33,7 +33,7 @@ export default function GoogleOAuthVerification({
       <input type="hidden" name="hcaptchaToken" value={hcaptchaToken} />
       <HCaptchaPuzzle siteKey={siteKey} nonce={nonce} onToken={onToken} />
       <p className="mute small" role="status" aria-live="polite">
-        {captchaToken
+        {hcaptchaToken
           ? 'Challenge passed. Completing your sign-in…'
           : 'Solve the visual challenge. Your account will be signed in automatically after verification.'}
       </p>
