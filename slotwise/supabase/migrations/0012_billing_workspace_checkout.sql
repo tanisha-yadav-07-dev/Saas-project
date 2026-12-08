@@ -1,10 +1,12 @@
--- Create one internal billing workspace per authenticated user, atomically.
--- Subscription ownership is organization-scoped in this schema; this workspace is
--- not a public storefront and is never exposed through an unauthenticated route.
-create or replace function get_or_create_billing_workspace() returns uuid
+-- Keep privileged billing bootstrap outside the exposed Data API schemas.
+create schema if not exists private;
+revoke all on schema private from public, anon, authenticated;
+grant usage on schema private to authenticated;
+
+create or replace function private.get_or_create_billing_workspace() returns uuid
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   uid uuid := auth.uid();
@@ -16,7 +18,7 @@ begin
   end if;
 
   -- Serialize concurrent Pay clicks for this account to prevent duplicate workspaces.
-  perform pg_advisory_xact_lock(hashtextextended(uid::text, 0));
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(uid::text, 0));
 
   select om.org_id into workspace_id
   from public.org_members om
@@ -35,7 +37,7 @@ begin
     raise exception 'OWNER_WORKSPACE_LIMIT';
   end if;
 
-  workspace_slug := 'billing-' || left(replace(gen_random_uuid()::text, '-', ''), 16);
+  workspace_slug := 'billing-' || left(replace(pg_catalog.gen_random_uuid()::text, '-', ''), 16);
 
   insert into public.organizations (name, slug, currency)
   values ('My Slotwise workspace', workspace_slug, 'USD')
@@ -51,5 +53,5 @@ begin
 end;
 $$;
 
-revoke all on function get_or_create_billing_workspace() from public, anon;
-grant execute on function get_or_create_billing_workspace() to authenticated;
+revoke all on function private.get_or_create_billing_workspace() from public, anon;
+grant execute on function private.get_or_create_billing_workspace() to authenticated;
