@@ -25,8 +25,9 @@ const shopifyMessages: Record<string, string> = {
   save_failed: 'The Shopify connection could not be saved. This shop may already be connected to another Slotwise store.',
 }
 
-export default async function Dashboard({ searchParams }: { searchParams: Promise<{ org?: string; shopify?: string }> }) {
+export default async function Dashboard({ searchParams }: { searchParams: Promise<{ org?: string; shopify?: string; plan?: string }> }) {
   const sp = await searchParams
+  const requestedPlan = sp.plan === 'pro' || sp.plan === 'enterprise' ? sp.plan : undefined
   const sb = await createClient()
   const { data: { user } } = await sb.auth.getUser()
   if (!user) redirect('/login?next=/dashboard')
@@ -41,11 +42,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     return (
       <WorkspaceShell email={user.email ?? "Account"}><main className="wrap narrow dash">
         <div className="kicker">Get started</div><h2>Open your store.</h2><Flash />
+        {requestedPlan && <p className="mute small">Your {PLANS[requestedPlan].label} plan is selected. Create your workspace first; you will then continue directly to secure Stripe test checkout.</p>}
         <form action={A.createStore} className="card stack">
           <input name="name" placeholder="Store name" required minLength={2} maxLength={80} />
           <input name="slug" placeholder="url-slug" pattern="[a-z0-9\\-]{3,40}" required />
           <select name="currency" defaultValue="USD"><option>USD</option><option>EUR</option><option>GBP</option><option>INR</option></select>
-          <button className="btn red">Create store</button>
+          {requestedPlan && <input type="hidden" name="plan" value={requestedPlan} />}
+          <button className="btn red">{requestedPlan ? 'Create workspace & continue to payment' : 'Create store'}</button>
         </form>
       </main></WorkspaceShell>
     )
