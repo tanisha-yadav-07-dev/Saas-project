@@ -6,8 +6,6 @@ import { back, explain, session } from '@/lib/act'
 
 type Result = { ok: true } | { ok: false; error: string }
 const pid = z.string().regex(/^(doc|fit|coa|con)-[1-7]$/)
-const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-
 const profileName = z.string().trim().min(2).max(80)
 
 export async function completeProfile(fd: FormData): Promise<Result> {
