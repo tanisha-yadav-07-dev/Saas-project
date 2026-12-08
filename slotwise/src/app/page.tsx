@@ -35,6 +35,11 @@ export default async function Home() {
                       <input type="hidden" name="plan" value={k} />
                       <button className="btn blue" type="submit">Pay</button>
                     </form>
+                  ) : user ? (
+                    <form action={A.startPlanCheckout}>
+                      <input type="hidden" name="plan" value={k} />
+                      <button className="btn blue" type="submit">Pay</button>
+                    </form>
                   ) : (
                     <a href={dashboardHref(k)} className="btn blue">Pay</a>
                   )}
