@@ -33,7 +33,7 @@ export default async function Home() {
                       <button className="btn blue" type="submit">Pay</button>
                     </form>
                   ) : (
-                    <a href={dashboardHref} className="btn blue">Pay</a>
+                    <a href={dashboardHref} className="btn blue" data-requires-store="true">Pay</a>
                   )}
                 </div>
               </article>
