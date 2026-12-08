@@ -5,6 +5,7 @@ import { LocalTime } from '@/components/client'
 import { getProfile, inr } from '@/lib/profiles'
 import { createClient } from '@/lib/server'
 import { cancelSession } from '../member-actions'
+import WorkspaceShell from '@/components/WorkspaceShell'
 
 export const metadata = { title: 'Scheduled · slotwise.' }
 
@@ -25,7 +26,7 @@ export default async function Scheduled() {
   const messages = (messageRows ?? []).filter((row) => row != null)
 
   return (
-    <main className="wrap dash" style={{ paddingTop: 48 }}>
+    <WorkspaceShell email={user.email ?? "Account"}><main className="wrap dash" style={{ paddingTop: 48 }}>
       <div><div className="eyebrow">Your space</div><h1 className="display" style={{ fontSize: 'clamp(36px,5vw,56px)', margin: '14px 0 0' }}>Scheduled.</h1></div>
       <Flash />
 
@@ -56,6 +57,6 @@ export default async function Scheduled() {
           </div>
         )) : <p className="empty">Messages you send will appear here.</p>}
       </div>
-    </main>
+    </main></WorkspaceShell>
   )
 }
