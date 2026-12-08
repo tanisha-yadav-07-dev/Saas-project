@@ -77,12 +77,13 @@ export async function saveMemberProfile(fd: FormData): Promise<never> {
 
   const candidate = fd.get('resume')
   const hasResume = candidate instanceof File && candidate.size > 0
+  const currentTimeZone = current?.work_start ? (current.work_tz ?? 'UTC') : null
   const sameProfile =
-    (current?.full_name ?? '') === nextProfile.full_name &&
+    (current?.full_name ?? '').trim() === nextProfile.full_name &&
     (current?.persona ?? null) === nextProfile.persona &&
     (current?.work_start?.slice(0, 5) ?? null) === nextProfile.work_start &&
     (current?.work_end?.slice(0, 5) ?? null) === nextProfile.work_end &&
-    (current?.work_tz ?? null) === nextProfile.work_tz
+    currentTimeZone === nextProfile.work_tz
 
   if (sameProfile && !hasResume) {
     return back('/profile', 'ok', 'No changes to save.')
@@ -91,19 +92,19 @@ export async function saveMemberProfile(fd: FormData): Promise<never> {
   const fields: Record<string, unknown> = { ...nextProfile }
 
   if (hasResume && candidate instanceof File) {
-      if (candidate.size > 5 * 1024 * 1024) return back('/profile', 'err', 'Resume must be 5 MB or smaller.')
-      const contentType = await detectResume(candidate)
-      if (!contentType) return back('/profile', 'err', 'Resume must be a valid PDF, DOC or DOCX file.')
-      const safeName = candidate.name.replace(/[^\w .-]/g, '_').slice(0, 120) || 'resume'
-      const path = `${user.id}/resume`
-      const upload = await sb.storage.from('resumes').upload(path, candidate, {
-        contentType,
-        upsert: true,
-        cacheControl: '3600',
-      })
-      if (upload.error) return back('/profile', 'err', 'Resume upload failed. Check the file and try again.')
-      fields.resume_path = path
-      fields.resume_name = safeName
+    if (candidate.size > 5 * 1024 * 1024) return back('/profile', 'err', 'Resume must be 5 MB or smaller.')
+    const contentType = await detectResume(candidate)
+    if (!contentType) return back('/profile', 'err', 'Resume must be a valid PDF, DOC or DOCX file.')
+    const safeName = candidate.name.replace(/[^\w .-]/g, '_').slice(0, 120) || 'resume'
+    const path = `${user.id}/resume`
+    const upload = await sb.storage.from('resumes').upload(path, candidate, {
+      contentType,
+      upsert: true,
+      cacheControl: '3600',
+    })
+    if (upload.error) return back('/profile', 'err', 'Resume upload failed. Check the file and try again.')
+    fields.resume_path = path
+    fields.resume_name = safeName
   }
 
   // Update only the authenticated user's row; never update user_id or onboarded_at.
