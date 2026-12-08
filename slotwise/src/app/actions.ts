@@ -314,17 +314,84 @@ export async function bookSlot(fd: FormData) {
 }
 
 // ───────────── dashboard (RLS is the real gatekeeper; these only shape requests) ─────────────
+async function createPlanCheckout(
+  sb: Awaited<ReturnType<typeof createClient>>,
+  user: NonNullable<Awaited<ReturnType<typeof session>>['user']>,
+  orgId: string,
+  orgSlug: string,
+  plan: 'pro' | 'enterprise',
+): Promise<never> {
+  // Subscription checkout is deliberately restricted to Preview's isolated Stripe test account.
+  // Live payments must be enabled through a separately reviewed production billing rollout.
+  const secret = process.env.STRIPE_SECRET_KEY
+  const price = plan === 'pro'
+    ? process.env.STRIPE_PRICE_ID_PRO ?? process.env.STRIPE_PRICE_PRO
+    : process.env.STRIPE_PRICE_ID_BUSINESS ?? process.env.STRIPE_PRICE_ID_ENTERPRISE ?? process.env.STRIPE_PRICE_ENTERPRISE
+  const destination = `/dashboard?org=${encodeURIComponent(orgSlug)}`
+
+  if (
+    process.env.INTEGRATION_MODE !== 'sandbox' ||
+    !secret?.startsWith('sk_test_') ||
+    !price?.startsWith('price_') ||
+    !process.env.STRIPE_WEBHOOK_SECRET
+  ) {
+    return back(destination, 'err', 'Stripe test checkout is not configured for this Preview deployment. Check its server-only test key, test Price ID and webhook secret.')
+  }
+
+  try {
+    const { data: subscription, error } = await sb
+      .from('subscriptions')
+      .select('stripe_customer_id')
+      .eq('org_id', orgId)
+      .maybeSingle()
+    if (error) throw error
+
+    const checkout = await getStripe().checkout.sessions.create({
+      mode: 'subscription',
+      line_items: [{ price, quantity: 1 }],
+      customer: subscription?.stripe_customer_id ?? undefined,
+      customer_email: subscription?.stripe_customer_id ? undefined : user.email,
+      client_reference_id: orgId,
+      metadata: { org_id: orgId, requested_plan: plan },
+      subscription_data: { metadata: { org_id: orgId, requested_plan: plan } },
+      success_url: `${SITE()}${destination}&billing=success&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${SITE()}${destination}&billing=cancelled`,
+    }, {
+      idempotencyKey: `slotwise-subscription-${orgId}-${plan}-${crypto.randomUUID()}`,
+    })
+
+    if (!checkout.url || !checkout.url.startsWith('https://checkout.stripe.com/')) {
+      throw new Error('Stripe did not return a trusted Checkout URL.')
+    }
+    redirect(checkout.url)
+  } catch (error) {
+    if (error && typeof error === 'object' && 'digest' in error && String((error as { digest?: string }).digest).startsWith('NEXT_REDIRECT')) throw error
+    return back(destination, 'err', 'Secure Stripe test checkout could not be started. No payment was taken.')
+  }
+}
+
 export async function createStore(fd: FormData) {
   const p = z.object({
     name: z.string().trim().min(2).max(80),
     slug: z.string().regex(/^[a-z0-9-]{3,40}$/),
     currency: z.enum(['USD', 'EUR', 'GBP', 'INR']),
+    plan: z.enum(['pro', 'enterprise']).optional(),
   }).safeParse(Object.fromEntries(fd))
-  if (!p.success) return back('/dashboard', 'err', 'Name 2+ chars, URL slug 3-40 lowercase letters, digits or dashes.')
-  const { sb } = await session()
+  if (!p.success) return back('/dashboard', 'err', 'Check the store name, URL slug and selected plan.')
+  const { sb, user } = await session()
+  if (!user) return back('/login?next=%2Fdashboard', 'err', 'Sign in before creating a workspace.')
   const { error } = await sb.rpc('create_organization', { p_name: p.data.name, p_slug: p.data.slug, p_currency: p.data.currency })
   if (error) return back('/dashboard', 'err', explain(error))
-  redirect(`/dashboard?org=${p.data.slug}`)
+
+  if (p.data.plan) {
+    const { data: org, error: orgError } = await sb.from('organizations').select('id,slug').eq('slug', p.data.slug).maybeSingle()
+    if (orgError || !org?.id || !org.slug || !(await hasRole(sb, org.id, 'owner'))) {
+      return back('/dashboard', 'err', 'Workspace created, but its owner access could not be confirmed. Open the dashboard and retry billing.')
+    }
+    return createPlanCheckout(sb, user, org.id, org.slug, p.data.plan)
+  }
+
+  redirect(`/dashboard?org=${encodeURIComponent(p.data.slug)}`)
 }
 
 const item = z.object({
@@ -419,31 +486,10 @@ export async function setMember(fd: FormData) {
 
 export async function upgrade(fd: FormData) {
   const p = z.object({ org_id: uuid, plan: z.enum(['pro', 'enterprise']) }).safeParse(Object.fromEntries(fd))
-  if (!p.success) return back(dash(fd), 'err', 'Invalid request.')
+  if (!p.success) return back('/dashboard', 'err', 'Invalid billing request.')
   const { sb, user } = await session()
-  if (!user || !(await hasRole(sb, p.data.org_id, 'owner'))) return back(dash(fd), 'err', 'Only owners manage billing.')
-  const price = p.data.plan === 'pro' ? process.env.STRIPE_PRICE_PRO : process.env.STRIPE_PRICE_ENTERPRISE
-  // Keep checkout in test mode until the full billing + webhook configuration is verified.
-  if (!price || !process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_') || !process.env.STRIPE_WEBHOOK_SECRET || !process.env.SITE_URL) {
-    return back(dash(fd), 'err', 'Test billing is not fully configured yet. Please try again later.')
-  }
-
-  let checkoutUrl: string | null = null
-  try {
-    const { data: sub } = await sb.from('subscriptions').select('stripe_customer_id').eq('org_id', p.data.org_id).maybeSingle()
-    const checkout = await getStripe().checkout.sessions.create({
-      mode: 'subscription',
-      line_items: [{ price, quantity: 1 }],
-      customer: sub?.stripe_customer_id ?? undefined,
-      customer_email: sub?.stripe_customer_id ? undefined : user.email,
-      subscription_data: { metadata: { org_id: p.data.org_id } }, // the webhook finds the store through this
-      success_url: `${SITE()}${dash(fd)}`,
-      cancel_url: `${SITE()}${dash(fd)}`,
-    })
-    checkoutUrl = checkout.url
-  } catch {
-    return back(dash(fd), 'err', 'Secure checkout could not be started. Please try again later.')
-  }
-  if (!checkoutUrl) return back(dash(fd), 'err', 'Secure checkout could not be started. Please try again later.')
-  redirect(checkoutUrl)
+  if (!user || !(await hasRole(sb, p.data.org_id, 'owner'))) return back('/dashboard', 'err', 'Only workspace owners can manage billing.')
+  const { data: org, error } = await sb.from('organizations').select('id,slug').eq('id', p.data.org_id).maybeSingle()
+  if (error || !org) return back('/dashboard', 'err', 'Workspace not found.')
+  return createPlanCheckout(sb, user, org.id, org.slug, p.data.plan)
 }
