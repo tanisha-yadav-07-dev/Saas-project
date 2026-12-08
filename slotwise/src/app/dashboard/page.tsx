@@ -36,7 +36,25 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const m = mem?.find((x: any) => {
     const organization = Array.isArray(x.organizations) ? x.organizations[0] : x.organizations
     return organization?.slug === sp.org
-  }) ?? mem?.[0]
+  }) ?? mem?.find((x: any) => x.role === 'owner') ?? mem?.[0]
+  const hasOwnedWorkspace = Boolean(mem?.some((x: any) => x.role === 'owner'))
+
+  if (requestedPlan && !hasOwnedWorkspace) {
+    return (
+      <WorkspaceShell email={user.email ?? 'Account'}>
+        <main className="wrap narrow dash">
+          <div className="kicker">Secure checkout</div>
+          <h1 className="display">Continue to payment.</h1>
+          <p className="sub">Your {PLANS[requestedPlan].label} plan is selected. Continue to Stripe’s secure test checkout. No storefront will be opened.</p>
+          <Flash />
+          <form action={A.startPlanCheckout} className="panel stack">
+            <input type="hidden" name="plan" value={requestedPlan} />
+            <button className="btn blue" type="submit">Continue to Stripe test checkout</button>
+          </form>
+        </main>
+      </WorkspaceShell>
+    )
+  }
 
   if (!m) {
     return (
