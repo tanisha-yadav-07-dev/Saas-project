@@ -4,6 +4,7 @@ import { LocalTime } from '@/components/client'
 import { createAdmin, createClient } from '@/lib/server'
 import { money, PLANS } from '@/lib/util'
 import * as A from '../actions'
+import WorkspaceShell from '@/components/WorkspaceShell'
 
 type SB = Awaited<ReturnType<typeof createClient>>
 const tone = (s: string) => (['paid', 'fulfilled', 'confirmed', 'active'].includes(s) ? 'ok' : ['canceled', 'refunded', 'past_due'].includes(s) ? 'bad' : 'warn')
@@ -37,6 +38,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
   if (!m) {
     return (
+      <WorkspaceShell email={user.email ?? 'Account'}>
       <main className="wrap narrow dash">
         <div className="kicker">Get started</div><h2>Open your store.</h2><Flash />
         <form action={A.createStore} className="card stack">
@@ -46,6 +48,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <button className="btn red">Create store</button>
         </form>
       </main>
+      </WorkspaceShell>
     )
   }
 
@@ -64,6 +67,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const cur = org.currency as string
 
   return (
+    <WorkspaceShell email={user.email ?? 'Account'}>
     <main className="wrap dash">
       <div className="row">
         <div><div className="kicker">{role} · {PLANS[(sub?.plan ?? 'starter') as keyof typeof PLANS].label}</div><h2 style={{ margin: '8px 0 0' }}>{org.name}</h2></div>
@@ -171,6 +175,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </>
       )}
     </main>
+    </WorkspaceShell>
   )
 }
 
