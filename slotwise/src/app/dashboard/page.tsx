@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import Flash from '@/components/Flash'
 import { LocalTime } from '@/components/client'
