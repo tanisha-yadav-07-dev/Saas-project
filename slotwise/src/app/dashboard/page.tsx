@@ -39,15 +39,31 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   if (!m) {
     return (
       <WorkspaceShell email={user.email ?? 'Account'}>
-      <main className="wrap narrow dash">
-        <div className="kicker">Get started</div><h2>Open your store.</h2><Flash />
-        <form action={A.createStore} className="card stack">
-          <input name="name" placeholder="Store name" required minLength={2} maxLength={80} />
-          <input name="slug" placeholder="url-slug" pattern="[a-z0-9\\-]{3,40}" required />
-          <select name="currency" defaultValue="USD"><option>USD</option><option>EUR</option><option>GBP</option><option>INR</option></select>
-          <button className="btn red">Create store</button>
-        </form>
-      </main>
+        <main className="wrap dash">
+          <section className="workspace-overview">
+            <div className="kicker">Your account</div>
+            <h1 className="display">Dashboard.</h1>
+            <p className="sub">Manage your profile, stores, messages and schedule from one place.</p>
+            <div className="workspace-shortcuts">
+              <Link href="/profile" className="workspace-shortcut"><span>◉</span><b>Profile & settings</b><small>Update your account details</small></Link>
+              <Link href="/my-stores" className="workspace-shortcut"><span>▦</span><b>My stores</b><small>View and manage your stores</small></Link>
+              <Link href="/messages" className="workspace-shortcut"><span>✉</span><b>Messages</b><small>Review messages you have sent</small></Link>
+              <Link href="/scheduled" className="workspace-shortcut"><span>◷</span><b>Schedule</b><small>View your session requests</small></Link>
+            </div>
+          </section>
+          <div className="panel">
+            <div className="kicker">Get started</div>
+            <h2>Open your store.</h2>
+            <p className="mute">Create a store whenever you are ready. Your account dashboard and settings are available now.</p>
+            <Flash />
+            <form action={A.createStore} className="card stack">
+              <input name="name" placeholder="Store name" required minLength={2} maxLength={80} />
+              <input name="slug" placeholder="url-slug" pattern="[a-z0-9\\-]{3,40}" required />
+              <select name="currency" defaultValue="USD"><option>USD</option><option>EUR</option><option>GBP</option><option>INR</option></select>
+              <button className="btn red">Create store</button>
+            </form>
+          </div>
+        </main>
       </WorkspaceShell>
     )
   }
