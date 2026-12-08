@@ -22,7 +22,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const { data: me } = user
     ? await sb.from('member_profiles').select('full_name, onboarded_at').eq('user_id', user.id).maybeSingle()
     : { data: null }
-  const onboarded = !!me?.onboarded_at
+  const hasRequiredName = typeof me?.full_name === 'string' && me.full_name.trim().length >= 2
+  const onboarded = !!me?.onboarded_at && hasRequiredName
 
   return (
     <html lang="en">
