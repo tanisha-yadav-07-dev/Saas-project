@@ -1,9 +1,11 @@
 import { redirect } from 'next/navigation'
+import Link from 'next/link'
 import Flash from '@/components/Flash'
 import { LocalTime } from '@/components/client'
 import { createAdmin, createClient } from '@/lib/server'
 import { money, PLANS } from '@/lib/util'
 import * as A from '../actions'
+import WorkspaceShell from '@/components/WorkspaceShell'
 
 type SB = Awaited<ReturnType<typeof createClient>>
 const tone = (s: string) => (['paid', 'fulfilled', 'confirmed', 'active'].includes(s) ? 'ok' : ['canceled', 'refunded', 'past_due'].includes(s) ? 'bad' : 'warn')
@@ -37,7 +39,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
   if (!m) {
     return (
-      <main className="wrap narrow dash">
+      <WorkspaceShell email={user.email ?? "Account"}><main className="wrap narrow dash">
         <div className="kicker">Get started</div><h2>Open your store.</h2><Flash />
         <form action={A.createStore} className="card stack">
           <input name="name" placeholder="Store name" required minLength={2} maxLength={80} />
@@ -45,7 +47,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <select name="currency" defaultValue="USD"><option>USD</option><option>EUR</option><option>GBP</option><option>INR</option></select>
           <button className="btn red">Create store</button>
         </form>
-      </main>
+      </main></WorkspaceShell>
     )
   }
 
@@ -64,7 +66,16 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const cur = org.currency as string
 
   return (
-    <main className="wrap dash">
+    <WorkspaceShell email={user.email ?? "Account"}><main className="wrap dash">
+      <section className="workspace-overview">
+        <div className="kicker">Your workspace</div><h1 className="display">Overview.</h1>
+        <p className="sub">Your stores, conversations and upcoming sessions in one place.</p>
+        <div className="workspace-shortcuts">
+          <Link href="/my-stores" className="workspace-shortcut"><span>▦</span><b>My stores</b><small>Manage your storefronts</small></Link>
+          <Link href="/messages" className="workspace-shortcut"><span>✉</span><b>Messages</b><small>Review messages you have sent</small></Link>
+          <Link href="/scheduled" className="workspace-shortcut"><span>◷</span><b>Schedule</b><small>View requests and saved profiles</small></Link>
+        </div>
+      </section>
       <div className="row">
         <div><div className="kicker">{role} · {PLANS[(sub?.plan ?? 'starter') as keyof typeof PLANS].label}</div><h2 style={{ margin: '8px 0 0' }}>{org.name}</h2></div>
         <span className="spacer" />
@@ -170,7 +181,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
               {staff.orders.map((o: any) => <tr key={o.id}><td><LocalTime iso={o.created_at} /></td><td>{o.item_count}</td><td><Pill s={o.status} /></td></tr>)}</tbody></table></div></div>
         </>
       )}
-    </main>
+    </main></WorkspaceShell>
   )
 }
 
