@@ -357,7 +357,7 @@ async function createPlanCheckout(
       success_url: `${SITE()}${destination}&billing=success&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${SITE()}${destination}&billing=cancelled`,
     }, {
-      idempotencyKey: `slotwise-subscription-${orgId}-${plan}-${crypto.randomUUID()}`,
+      idempotencyKey: `slotwise-subscription-${orgId}-${plan}-${Math.floor(Date.now() / 300000)}`,
     })
 
     if (!checkout.url || !checkout.url.startsWith('https://checkout.stripe.com/')) {
