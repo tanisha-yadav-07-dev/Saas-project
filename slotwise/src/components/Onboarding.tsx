@@ -45,7 +45,12 @@ export default function Onboarding({ defaultName }: { defaultName: string }) {
 
   function finish(dest?: string) {
     run(async () => {
-      await finishOnboarding()
+      const result = await finishOnboarding()
+      if (!result.ok) {
+        setError(result.error)
+        return
+      }
+      setError('')
       if (dest) router.push(dest)
       router.refresh()
     })
@@ -55,6 +60,9 @@ export default function Onboarding({ defaultName }: { defaultName: string }) {
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label="Make your experience ready">
       <div className="modal">
+        <button type="button" className="onboarding-close" aria-label="Close onboarding" title="Close onboarding" disabled={pending} onClick={() => finish()}>
+          <span aria-hidden="true">×</span>
+        </button>
         <div className="dots" aria-hidden="true">{[0, 1, 2].map((i) => <i key={i} className={i <= step ? 'on' : ''} />)}</div>
 
         {step === 0 && (
@@ -97,7 +105,6 @@ export default function Onboarding({ defaultName }: { defaultName: string }) {
                 {file && <button className="copy" onClick={() => setFile(null)}>Remove file</button>}
               </div>
             </div>
-            {error && <p className="err" role="alert">{error}</p>}
             <div className="row" style={{ marginTop: 22 }}>
               <button className="btn ghost" onClick={() => setStep(0)}>Back</button>
               <button className="btn blue" disabled={pending || name.trim().length < 2} onClick={save}>{pending ? 'Saving…' : 'Continue'}</button>
@@ -118,6 +125,7 @@ export default function Onboarding({ defaultName }: { defaultName: string }) {
             <button className="btn blue" disabled={pending} onClick={() => finish('/booking')}>Start exploring</button>
           </>
         )}
+        {error && <p className="err" role="alert">{error}</p>}
       </div>
     </div>
   )
