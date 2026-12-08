@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import Flash from '@/components/Flash'
 import { createClient } from '@/lib/server'
-import { saveMemberProfile } from '../profile-actions'
+import ProfileForm from '@/components/ProfileForm'
 
 export const metadata = { title: 'My profile · slotwise.' }
 
@@ -40,7 +40,13 @@ export default async function ProfilePage() {
         <p className="sub">Add or update your professional details. You can change these at any time.</p>
       </div>
       <Flash />
-      <form action={saveMemberProfile} className="panel stack" encType="multipart/form-data">
+      <ProfileForm initial={{
+        fullName: profile?.full_name ?? '',
+        persona: profile?.persona ?? '',
+        start: profile?.work_start?.slice(0, 5) ?? '',
+        end: profile?.work_end?.slice(0, 5) ?? '',
+        timeZone: profile?.work_tz ?? 'UTC',
+      }}>
         <label className="field">Full name
           <input name="name" required minLength={2} maxLength={80} defaultValue={profile?.full_name ?? ''} autoComplete="name" />
         </label>
@@ -82,11 +88,7 @@ export default async function ProfilePage() {
           </label>
         </div>
 
-        <div className="row">
-          <button className="btn blue" type="submit">Save profile</button>
-          <a className="btn ghost" href="/booking">Back to exploring</a>
-        </div>
-      </form>
+      </ProfileForm>
     </main>
   )
 }
