@@ -24,7 +24,7 @@ export default function Nav({ signedIn, name }: { signedIn: boolean; name: strin
           <details className="menu">
             <summary aria-label="Account menu">{(name[0] ?? '?').toUpperCase()}</summary>
             <div>
-              <Link href="/dashboard">Store dashboard</Link>
+              <Link href="/profile">My profile</Link>\n              <Link href="/dashboard">Store dashboard</Link>
               <a href="/api/gdpr/export">Export my data</a>
               <form action={signOut}><button>Log out</button></form>
             </div>
