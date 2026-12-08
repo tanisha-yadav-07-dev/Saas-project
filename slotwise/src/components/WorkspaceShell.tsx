@@ -7,9 +7,10 @@ import { signOut } from '@/app/actions'
 
 const ITEMS = [
   { label: 'Overview', href: '/dashboard', icon: '⌂' },
-  { label: 'My profile', href: '/profile', icon: '◉' },
-  { label: 'Stores', href: '/stores', icon: '▦' },
+  { label: 'Profile & settings', href: '/profile', icon: '◉' },
+  { label: 'My stores', href: '/my-stores', icon: '▦' },
   { label: 'Schedule', href: '/scheduled', icon: '◷' },
+  { label: 'Messages', href: '/messages', icon: '✉' },
 ]
 
 export default function WorkspaceShell({ children, email }: { children: React.ReactNode; email: string }) {
