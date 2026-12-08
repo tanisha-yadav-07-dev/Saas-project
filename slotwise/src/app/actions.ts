@@ -31,23 +31,18 @@ const SITE = () => {
 }
 const uuid = z.string().uuid()
 
-const PRODUCTION_APP_HOSTS = new Set([
-  'my-saas-project-tanisha-full-stack.vercel.app',
-  'my-saas-project-tanisha-full-stack-web-bba3.vercel.app',
-  'my-saas-project-tanisha-full-stack-git-main-web-bba3.vercel.app',
-])
-
 /**
- * Keep the OAuth callback on the exact same approved host that initiated
- * PKCE, so the browser's verifier cookie remains available. Never trust an
- * arbitrary forwarded-host header or reflect an unvalidated Host value.
+ * Keep the OAuth callback on the exact configured SITE_URL host that initiated
+ * PKCE, so the browser's verifier cookie remains available. This works for
+ * Production and an explicitly configured Preview origin without accepting
+ * arbitrary forwarded-host or Host values.
  */
 async function authOrigin(): Promise<string | null> {
-  if (process.env.NODE_ENV !== 'production') return SITE()
-
-  const host = (await headers()).get('host')?.toLowerCase()
-  if (!host || !PRODUCTION_APP_HOSTS.has(host)) return null
-  return `https://${host}`
+  const configuredOrigin = SITE()
+  const expectedHost = new URL(configuredOrigin).host.toLowerCase()
+  const requestHost = (await headers()).get('host')?.toLowerCase()
+  if (!requestHost || requestHost !== expectedHost) return null
+  return configuredOrigin
 }
 
 const slugOf = (fd: FormData) => {
@@ -78,18 +73,10 @@ async function verifyTurnstile(token: string): Promise<boolean> {
   if (!secret || token.length > 2048) return false
 
   try {
-    const expectedHost = new URL(SITE()).hostname
-    // Exact production aliases owned by this Vercel project. Never trust
-    // arbitrary Host or forwarded-host headers for Siteverify authorization.
-    const allowedHosts = new Set([
-      expectedHost,
-      'my-saas-project-tanisha-full-stack-web-bba3.vercel.app',
-      'my-saas-project-tanisha-full-stack-git-main-web-bba3.vercel.app',
-    ])
-    if (process.env.NODE_ENV !== 'production') {
-      allowedHosts.add('localhost')
-      allowedHosts.add('127.0.0.1')
-    }
+    // Siteverify must report the exact hostname configured for this
+    // deployment. Preview and Production therefore cannot accept each other's
+    // Turnstile tokens.
+    const expectedHost = new URL(SITE()).hostname.toLowerCase()
 
     const body = new URLSearchParams({ secret, response: token })
     const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
@@ -107,7 +94,7 @@ async function verifyTurnstile(token: string): Promise<boolean> {
     const verified = result as { success?: unknown; hostname?: unknown; action?: unknown }
     return verified.success === true &&
       typeof verified.hostname === 'string' &&
-      allowedHosts.has(verified.hostname) &&
+      verified.hostname === expectedHost &&
       verified.action === 'auth'
   } catch {
     // Fail closed: a provider timeout or malformed response must not bypass verification.
