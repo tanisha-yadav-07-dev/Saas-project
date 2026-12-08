@@ -6,64 +6,37 @@ import { back, explain, session } from '@/lib/act'
 
 type Result = { ok: true } | { ok: false; error: string }
 const pid = z.string().regex(/^(doc|fit|coa|con)-[1-7]$/)
-const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 
-/** Never trust a filename or browser MIME type: read the file's own signature. */
-async function resumeType(f: File) {
-  const b = new Uint8Array(await f.slice(0, 5).arrayBuffer())
-  const is = (...sig: number[]) => sig.every((v, i) => b[i] === v)
-  if (is(0x25, 0x50, 0x44, 0x46, 0x2d)) return 'application/pdf'
-  if (is(0xd0, 0xcf, 0x11, 0xe0) && /\.doc$/i.test(f.name)) return 'application/msword'
-  if (is(0x50, 0x4b, 0x03, 0x04) && /\.docx$/i.test(f.name)) return DOCX
-  return null
-}
-
-const details = z.object({
-  persona: z.enum(['doctor', 'consultant', 'fitness_coach', 'other_coach']),
-  name: z.string().trim().min(2).max(80),
-  start: time,
-  end: time,
-  tz: z.string().max(64).refine((tz) => tz === 'UTC' || Intl.supportedValuesOf('timeZone').includes(tz)),
-}).refine((d) => d.start !== d.end)
+const profileName = z.string().trim().min(2).max(80)
 
 export async function completeProfile(fd: FormData): Promise<Result> {
-  const p = details.safeParse(Object.fromEntries(fd))
-  if (!p.success) return { ok: false, error: 'Check your name and working hours.' }
+  const parsed = profileName.safeParse(fd.get('name'))
+  if (!parsed.success) return { ok: false, error: 'Enter your full name (2–80 characters).' }
+
   const { sb, user } = await session()
   if (!user) return { ok: false, error: 'Please sign in again.' }
 
-  // user_id is immutable for authenticated clients. Update only profile fields
-  // the signed-in user is allowed to change; insert the owner key only on first creation.
-  const profileFields: Record<string, unknown> = {
-    persona: p.data.persona, full_name: p.data.name,
-    work_start: p.data.start, work_end: p.data.end, work_tz: p.data.tz,
-  }
-  const file = fd.get('resume')
-  if (file instanceof File && file.size > 0) {
-    if (file.size > 5 * 1024 * 1024) return { ok: false, error: 'Resume must be 5 MB or smaller.' }
-    const type = await resumeType(file)
-    if (!type) return { ok: false, error: 'Upload a PDF, DOC or DOCX file.' }
-    const path = `${user.id}/resume`
-    const up = await sb.storage.from('resumes').upload(path, file, { contentType: type, upsert: true })
-    if (up.error) return { ok: false, error: 'Resume upload failed. Try again.' }
-    profileFields.resume_path = path
-    profileFields.resume_name = file.name.replace(/[^\w .\-]/g, '_').slice(0, 120)
-  }
+  // Only the authenticated user's own profile row can be changed; user_id is never updated.
+  const profileFields = { full_name: parsed.data }
   const { data: updated, error: updateError } = await sb
     .from('member_profiles')
     .update(profileFields)
     .eq('user_id', user.id)
     .select('user_id')
     .maybeSingle()
+
   if (updateError) return { ok: false, error: explain(updateError) }
   if (updated) return { ok: true }
 
-  // First-time profile creation. The RLS INSERT policy binds user_id to auth.uid().
-  const { error: insertError } = await sb.from('member_profiles').insert({ user_id: user.id, ...profileFields })
+  // RLS must enforce user_id = auth.uid() for this first-time insert.
+  const { error: insertError } = await sb
+    .from('member_profiles')
+    .insert({ user_id: user.id, ...profileFields })
+
   if (!insertError) return { ok: true }
 
-  // A concurrent first save may win the INSERT race. Retry only that user's UPDATE.
+  // Handle only a unique-key race, and retry against the same authenticated user.
   if (insertError.code === '23505') {
     const { data: raced, error: retryError } = await sb
       .from('member_profiles')
@@ -74,14 +47,27 @@ export async function completeProfile(fd: FormData): Promise<Result> {
     if (!retryError && raced) return { ok: true }
     return { ok: false, error: explain(retryError ?? insertError) }
   }
+
   return { ok: false, error: explain(insertError) }
 }
 
 export async function finishOnboarding(): Promise<Result> {
   const { sb, user } = await session()
   if (!user) return { ok: false, error: 'Please sign in again.' }
-  // onboarded_at is server-managed and intentionally not writable through table grants.
-  // This RPC derives the target row exclusively from auth.uid(); no client-supplied ID.
+
+  // Enforce the required full name server-side; do not trust the client step state.
+  const { data: profile, error: profileError } = await sb
+    .from('member_profiles')
+    .select('full_name')
+    .eq('user_id', user.id)
+    .maybeSingle()
+
+  if (profileError) return { ok: false, error: explain(profileError) }
+  if (typeof profile?.full_name !== 'string' || profile.full_name.trim().length < 2) {
+    return { ok: false, error: 'Enter your full name before completing onboarding.' }
+  }
+
+  // The RPC derives ownership exclusively from auth.uid(); no client-supplied ID.
   const { error } = await sb.rpc('finish_member_onboarding')
   return error ? { ok: false, error: explain(error) } : { ok: true }
 }
