@@ -33,8 +33,10 @@ export async function completeProfile(fd: FormData): Promise<Result> {
   const { sb, user } = await session()
   if (!user) return { ok: false, error: 'Please sign in again.' }
 
-  const row: Record<string, unknown> = {
-    user_id: user.id, persona: p.data.persona, full_name: p.data.name,
+  // user_id is immutable for authenticated clients. Update only profile fields
+  // the signed-in user is allowed to change; insert the owner key only on first creation.
+  const profileFields: Record<string, unknown> = {
+    persona: p.data.persona, full_name: p.data.name,
     work_start: p.data.start, work_end: p.data.end, work_tz: p.data.tz,
   }
   const file = fd.get('resume')
@@ -45,17 +47,42 @@ export async function completeProfile(fd: FormData): Promise<Result> {
     const path = `${user.id}/resume`
     const up = await sb.storage.from('resumes').upload(path, file, { contentType: type, upsert: true })
     if (up.error) return { ok: false, error: 'Resume upload failed. Try again.' }
-    row.resume_path = path
-    row.resume_name = file.name.replace(/[^\w .\-]/g, '_').slice(0, 120)
+    profileFields.resume_path = path
+    profileFields.resume_name = file.name.replace(/[^\w .\-]/g, '_').slice(0, 120)
   }
-  const { error } = await sb.from('member_profiles').upsert(row, { onConflict: 'user_id' })
-  return error ? { ok: false, error: explain(error) } : { ok: true }
+  const { data: updated, error: updateError } = await sb
+    .from('member_profiles')
+    .update(profileFields)
+    .eq('user_id', user.id)
+    .select('user_id')
+    .maybeSingle()
+  if (updateError) return { ok: false, error: explain(updateError) }
+  if (updated) return { ok: true }
+
+  // First-time profile creation. The RLS INSERT policy binds user_id to auth.uid().
+  const { error: insertError } = await sb.from('member_profiles').insert({ user_id: user.id, ...profileFields })
+  if (!insertError) return { ok: true }
+
+  // A concurrent first save may win the INSERT race. Retry only that user's UPDATE.
+  if (insertError.code === '23505') {
+    const { data: raced, error: retryError } = await sb
+      .from('member_profiles')
+      .update(profileFields)
+      .eq('user_id', user.id)
+      .select('user_id')
+      .maybeSingle()
+    if (!retryError && raced) return { ok: true }
+    return { ok: false, error: explain(retryError ?? insertError) }
+  }
+  return { ok: false, error: explain(insertError) }
 }
 
 export async function finishOnboarding(): Promise<Result> {
   const { sb, user } = await session()
   if (!user) return { ok: false, error: 'Please sign in again.' }
-  const { error } = await sb.from('member_profiles').upsert({ user_id: user.id, onboarded_at: new Date().toISOString() }, { onConflict: 'user_id' })
+  // onboarded_at is server-managed and intentionally not writable through table grants.
+  // This RPC derives the target row exclusively from auth.uid(); no client-supplied ID.
+  const { error } = await sb.rpc('finish_member_onboarding')
   return error ? { ok: false, error: explain(error) } : { ok: true }
 }
 
