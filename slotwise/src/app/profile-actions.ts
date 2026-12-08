@@ -58,7 +58,7 @@ export async function saveMemberProfile(fd: FormData): Promise<never> {
   const { sb, user } = await session()
   if (!user) return back('/login?next=%2Fprofile', 'err', 'Sign in to update your profile.')
 
-  const fields: Record<string, unknown> = {
+  const nextProfile = {
     full_name: parsed.data.name,
     persona: parsed.data.persona || null,
     work_start: parsed.data.start || null,
@@ -66,11 +66,31 @@ export async function saveMemberProfile(fd: FormData): Promise<never> {
     work_tz: parsed.data.start ? parsed.data.tz : null,
   }
 
+  // Read this member's current profile before any write or resume upload.
+  const { data: current, error: readError } = await sb
+    .from('member_profiles')
+    .select('full_name, persona, work_start, work_end, work_tz')
+    .eq('user_id', user.id)
+    .maybeSingle()
+
+  if (readError) return back('/profile', 'err', explain(readError))
+
   const candidate = fd.get('resume')
-  if (candidate && typeof candidate !== 'string') {
-    if (!(candidate instanceof File) || candidate.size === 0) {
-      // An empty file input means no replacement was selected.
-    } else {
+  const hasResume = candidate instanceof File && candidate.size > 0
+  const sameProfile =
+    (current?.full_name ?? '') === nextProfile.full_name &&
+    (current?.persona ?? null) === nextProfile.persona &&
+    (current?.work_start?.slice(0, 5) ?? null) === nextProfile.work_start &&
+    (current?.work_end?.slice(0, 5) ?? null) === nextProfile.work_end &&
+    (current?.work_tz ?? null) === nextProfile.work_tz
+
+  if (sameProfile && !hasResume) {
+    return back('/profile', 'ok', 'No changes to save.')
+  }
+
+  const fields: Record<string, unknown> = { ...nextProfile }
+
+  if (hasResume && candidate instanceof File) {
       if (candidate.size > 5 * 1024 * 1024) return back('/profile', 'err', 'Resume must be 5 MB or smaller.')
       const contentType = await detectResume(candidate)
       if (!contentType) return back('/profile', 'err', 'Resume must be a valid PDF, DOC or DOCX file.')
@@ -84,7 +104,6 @@ export async function saveMemberProfile(fd: FormData): Promise<never> {
       if (upload.error) return back('/profile', 'err', 'Resume upload failed. Check the file and try again.')
       fields.resume_path = path
       fields.resume_name = safeName
-    }
   }
 
   // Update only the authenticated user's row; never update user_id or onboarded_at.
