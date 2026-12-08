@@ -1,29 +1,28 @@
--- Keep privileged billing bootstrap outside the exposed Data API schemas.
-create schema if not exists private;
-revoke all on schema private from public, anon, authenticated;
-grant usage on schema private to authenticated;
-
-create or replace function private.get_or_create_billing_workspace() returns uuid
+-- This RPC is callable only with the server-side Supabase service role.
+-- The Next.js server action first verifies the signed-in user and supplies that
+-- immutable auth.users ID; browser roles receive no EXECUTE privilege.
+create or replace function public.get_or_create_billing_workspace(p_user_id uuid) returns uuid
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
-  uid uuid := auth.uid();
   workspace_id uuid;
   workspace_slug text;
 begin
-  if uid is null then
-    raise exception 'AUTH_REQUIRED';
+  if p_user_id is null or not exists (
+    select 1 from auth.users where id = p_user_id
+  ) then
+    raise exception 'INVALID_USER';
   end if;
 
   -- Serialize concurrent Pay clicks for this account to prevent duplicate workspaces.
-  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(uid::text, 0));
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_user_id::text, 0));
 
   select om.org_id into workspace_id
   from public.org_members om
   join public.organizations o on o.id = om.org_id
-  where om.user_id = uid
+  where om.user_id = p_user_id
     and om.role = 'owner'
     and not o.is_archived
   order by o.created_at asc
@@ -33,7 +32,7 @@ begin
     return workspace_id;
   end if;
 
-  if (select count(*) from public.org_members where user_id = uid and role = 'owner') >= 3 then
+  if (select count(*) from public.org_members where user_id = p_user_id and role = 'owner') >= 3 then
     raise exception 'OWNER_WORKSPACE_LIMIT';
   end if;
 
@@ -44,7 +43,7 @@ begin
   returning id into workspace_id;
 
   insert into public.org_members (org_id, user_id, role)
-  values (workspace_id, uid, 'owner');
+  values (workspace_id, p_user_id, 'owner');
 
   insert into public.subscriptions (org_id)
   values (workspace_id);
@@ -53,5 +52,5 @@ begin
 end;
 $$;
 
-revoke all on function private.get_or_create_billing_workspace() from public, anon;
-grant execute on function private.get_or_create_billing_workspace() to authenticated;
+revoke all on function public.get_or_create_billing_workspace(uuid) from public, anon, authenticated;
+grant execute on function public.get_or_create_billing_workspace(uuid) to service_role;
