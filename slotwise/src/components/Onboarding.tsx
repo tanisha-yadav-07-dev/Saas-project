@@ -41,7 +41,7 @@ export default function Onboarding({ defaultName }: { defaultName: string }) {
 
   if (dismissed) return null
 
-  const first = name.trim().split(/\\s+/)[0]
+  const first = name.trim().split(/\s+/)[0]
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label="Complete your profile">
       <div className="modal">
