@@ -370,6 +370,31 @@ async function createPlanCheckout(
   }
 }
 
+export async function startPlanCheckout(fd: FormData) {
+  const parsed = z.object({ plan: z.enum(['pro', 'enterprise']) }).safeParse(Object.fromEntries(fd))
+  if (!parsed.success) return back('/#plans', 'err', 'Choose a valid plan.')
+  const { sb, user } = await session()
+  if (!user) return back('/login?next=%2Fdashboard', 'err', 'Sign in before starting checkout.')
+
+  // The schema bills subscriptions against an organization. Create or reuse a
+  // private owner workspace atomically; do not send the user to a storefront.
+  const { data: orgId, error: workspaceError } = await sb.rpc('get_or_create_billing_workspace')
+  if (workspaceError || typeof orgId !== 'string' || !uuid.safeParse(orgId).success) {
+    return back('/dashboard', 'err', 'A billing workspace could not be prepared. No payment was started.')
+  }
+
+  const { data: org, error: orgError } = await sb
+    .from('organizations')
+    .select('id,slug')
+    .eq('id', orgId)
+    .maybeSingle()
+  if (orgError || !org?.id || !org.slug || !(await hasRole(sb, org.id, 'owner'))) {
+    return back('/dashboard', 'err', 'Workspace ownership could not be verified. No payment was started.')
+  }
+
+  return createPlanCheckout(sb, user, org.id, org.slug, parsed.data.plan)
+}
+
 export async function createStore(fd: FormData) {
   const p = z.object({
     name: z.string().trim().min(2).max(80),
