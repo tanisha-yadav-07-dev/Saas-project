@@ -378,7 +378,7 @@ export async function startPlanCheckout(fd: FormData) {
 
   // The schema bills subscriptions against an organization. Create or reuse a
   // private owner workspace atomically; do not send the user to a storefront.
-  const { data: orgId, error: workspaceError } = await sb.rpc('get_or_create_billing_workspace')
+  const { data: orgId, error: workspaceError } = await createAdmin().rpc('get_or_create_billing_workspace', { p_user_id: user.id })
   if (workspaceError || typeof orgId !== 'string' || !uuid.safeParse(orgId).success) {
     return back('/dashboard', 'err', 'A billing workspace could not be prepared. No payment was started.')
   }
