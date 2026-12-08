@@ -66,7 +66,16 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const cur = org.currency as string
 
   return (
-    <WorkspaceShell email={user.email ?? "Account"}><main className="wrap dash">\n      <section className="workspace-overview">\n        <div className="kicker">Your workspace</div><h1 className="display">Overview.</h1>\n        <p className="sub">Your stores, conversations and upcoming sessions in one place.</p>\n        <div className="workspace-shortcuts">\n          <Link href="/my-stores" className="workspace-shortcut"><span>▦</span><b>My stores</b><small>Manage your storefronts</small></Link>\n          <Link href="/messages" className="workspace-shortcut"><span>✉</span><b>Messages</b><small>Review messages you have sent</small></Link>\n          <Link href="/scheduled" className="workspace-shortcut"><span>◷</span><b>Schedule</b><small>View requests and saved profiles</small></Link>\n        </div>\n      </section>
+    <WorkspaceShell email={user.email ?? "Account"}><main className="wrap dash">
+      <section className="workspace-overview">
+        <div className="kicker">Your workspace</div><h1 className="display">Overview.</h1>
+        <p className="sub">Your stores, conversations and upcoming sessions in one place.</p>
+        <div className="workspace-shortcuts">
+          <Link href="/my-stores" className="workspace-shortcut"><span>▦</span><b>My stores</b><small>Manage your storefronts</small></Link>
+          <Link href="/messages" className="workspace-shortcut"><span>✉</span><b>Messages</b><small>Review messages you have sent</small></Link>
+          <Link href="/scheduled" className="workspace-shortcut"><span>◷</span><b>Schedule</b><small>View requests and saved profiles</small></Link>
+        </div>
+      </section>
       <div className="row">
         <div><div className="kicker">{role} · {PLANS[(sub?.plan ?? 'starter') as keyof typeof PLANS].label}</div><h2 style={{ margin: '8px 0 0' }}>{org.name}</h2></div>
         <span className="spacer" />
