@@ -5,6 +5,7 @@ import { LocalTime } from '@/components/client'
 import { getProfile, inr } from '@/lib/profiles'
 import { createClient } from '@/lib/server'
 import { cancelSession } from '../member-actions'
+import WorkspaceShell from '@/components/WorkspaceShell'
 
 export const metadata = { title: 'Scheduled · slotwise.' }
 
@@ -57,5 +58,6 @@ export default async function Scheduled() {
         )) : <p className="empty">Messages you send will appear here.</p>}
       </div>
     </main>
+    </WorkspaceShell>
   )
 }
