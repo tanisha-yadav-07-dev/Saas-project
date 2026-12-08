@@ -26,6 +26,7 @@ export default async function Scheduled() {
   const messages = (messageRows ?? []).filter((row) => row != null)
 
   return (
+    <WorkspaceShell email={user.email ?? 'Account'}>
     <main className="wrap dash" style={{ paddingTop: 48 }}>
       <div><div className="eyebrow">Your space</div><h1 className="display" style={{ fontSize: 'clamp(36px,5vw,56px)', margin: '14px 0 0' }}>Scheduled.</h1></div>
       <Flash />
