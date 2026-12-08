@@ -208,3 +208,12 @@ footer{border-top:1px solid var(--line);padding:28px 0 90px;color:var(--mute);fo
 @media(max-width:850px){.home-hero{min-height:480px}.home-waves{width:100%;opacity:.42}.home-practice-grid{grid-template-columns:1fr 1fr}.home-faq{grid-template-columns:1fr;gap:28px}}
 @media(max-width:560px){.home-hero{padding:58px 0 48px;min-height:470px}.home-hero h1{font-size:clamp(40px,12vw,58px)}.home-hero-sub{font-size:16px}.home-practice-grid{grid-template-columns:1fr}.home-section{padding:54px 0}.home-review-card{width:285px;flex-basis:285px}}
 @media(prefers-reduced-motion:reduce){.home-marquee-track,.home-review-track{animation:none}.home-waves{display:none}}
+
+
+/* Accessible close control for the onboarding dialog. */
+.modal{position:relative}
+.dots{padding-right:42px}
+.onboarding-close{position:absolute;top:14px;right:14px;width:38px;height:38px;display:grid;place-items:center;border:1px solid var(--line);border-radius:50%;background:#fff;color:var(--mute);font-size:26px;line-height:1;cursor:pointer;z-index:1}
+.onboarding-close:hover{border-color:var(--brand);background:var(--brand-soft);color:var(--brand)}
+.onboarding-close:focus-visible{outline:2px solid var(--brand);outline-offset:3px}
+.onboarding-close:disabled{opacity:.5;cursor:not-allowed}
