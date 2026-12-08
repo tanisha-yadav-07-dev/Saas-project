@@ -10,7 +10,7 @@ const ITEMS = [
   { label: 'My stores', href: '/my-stores', icon: '▦' },
   { label: 'Messages', href: '/messages', icon: '✉' },
   { label: 'Schedule', href: '/scheduled', icon: '◷' },
-  { label: 'My profile', href: '/profile', icon: '○' },
+  { label: 'Settings', href: '/profile', icon: '⚙' },
 ]
 
 export default function WorkspaceShell({ children, email }: { children: React.ReactNode; email: string }) {
