@@ -58,7 +58,9 @@ export async function POST(req: Request) {
         const status = event.type === 'customer.subscription.deleted' ? 'canceled' : STATUS[sub.status]
         if (!orgId || !status) break
         const price = sub.items.data[0]?.price.id
-        const plan = price === process.env.STRIPE_PRICE_ENTERPRISE ? 'enterprise' : price === process.env.STRIPE_PRICE_PRO ? 'pro' : undefined
+        const proPrice = process.env.STRIPE_PRICE_ID_PRO ?? process.env.STRIPE_PRICE_PRO
+        const enterprisePrice = process.env.STRIPE_PRICE_ID_BUSINESS ?? process.env.STRIPE_PRICE_ID_ENTERPRISE ?? process.env.STRIPE_PRICE_ENTERPRISE
+        const plan = price === enterprisePrice ? 'enterprise' : price === proPrice ? 'pro' : undefined
         await must(db.from('subscriptions').update({
           status, ...(plan && { plan }),
           stripe_subscription_id: sub.id,
