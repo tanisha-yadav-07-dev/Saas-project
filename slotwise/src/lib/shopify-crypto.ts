@@ -1,9 +1,9 @@
 import 'server-only'
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { getShopifyApiSecret, getShopifyTokenEncryptionKey } from '@/lib/integration-secrets'
 
 function secret() {
-  const value = process.env.SHOPIFY_TOKEN_ENCRYPTION_KEY
-  if (!value) throw new Error('SHOPIFY_TOKEN_ENCRYPTION_KEY is not configured')
+  const value = getShopifyTokenEncryptionKey()
   const key = Buffer.from(value, 'base64')
   if (key.length !== 32) throw new Error('SHOPIFY_TOKEN_ENCRYPTION_KEY must be a base64-encoded 32-byte key')
   return key
@@ -31,13 +31,11 @@ export function safeEqual(a: string, b: string) {
 }
 
 export function shopifyHmac(message: string) {
-  const key = process.env.SHOPIFY_API_SECRET
-  if (!key) throw new Error('SHOPIFY_API_SECRET is not configured')
+  const key = getShopifyApiSecret()
   return createHmac('sha256', key).update(message).digest('base64')
 }
 
 export function signShopifyState(payload: string) {
-  const key = process.env.SHOPIFY_API_SECRET
-  if (!key) throw new Error('SHOPIFY_API_SECRET is not configured')
+  const key = getShopifyApiSecret()
   return createHmac('sha256', key).update(payload).digest('base64url')
 }

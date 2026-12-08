@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import { createAdmin, getStripe } from '@/lib/server'
+import { getStripeSecretKey } from '@/lib/integration-secrets'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -16,7 +17,7 @@ function authorized(request: Request) {
 /** Release abandoned stock only after Stripe confirms the Checkout Session is expired. */
 export async function GET(request: Request) {
   if (!authorized(request)) return new Response('unauthorized', { status: 401 })
-  if (!process.env.STRIPE_SECRET_KEY) return Response.json({ error: 'payment service not configured' }, { status: 503 })
+  try { getStripeSecretKey() } catch { return Response.json({ error: 'payment service not configured' }, { status: 503 }) }
 
   const db = createAdmin()
   const now = new Date().toISOString()

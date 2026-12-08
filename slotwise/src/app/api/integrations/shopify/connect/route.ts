@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/server'
 import { signShopifyState } from '@/lib/shopify-crypto'
+import { getShopifyApiKey, getShopifyApiSecret } from '@/lib/integration-secrets'
 
 export const runtime = 'nodejs'
 
@@ -16,9 +17,9 @@ export async function GET(request: NextRequest) {
   if ((origin && site && origin !== new URL(site).origin) || (fetchSite && fetchSite !== 'same-origin')) {
     return NextResponse.redirect(new URL('/dashboard?shopify=forbidden', request.url))
   }
-  const apiKey = process.env.SHOPIFY_API_KEY
-  const apiSecret = process.env.SHOPIFY_API_SECRET
-  if (!site || !apiKey || !apiSecret) {
+  let apiKey = ''
+  try { apiKey = getShopifyApiKey(); getShopifyApiSecret() } catch { /* fail closed below */ }
+  if (!site || !apiKey) {
     return NextResponse.redirect(new URL('/dashboard?shopify=not_configured', request.url))
   }
 

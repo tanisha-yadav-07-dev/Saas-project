@@ -2,6 +2,8 @@ import 'server-only'
 import { createHmac } from 'node:crypto'
 import { z } from 'zod'
 import { createAdmin, createClient } from '@/lib/server'
+import { getGroqApiKey, getMimiRateLimitSecret } from '@/lib/integration-secrets'
+import { protectMimiRequest } from '@/lib/arcjet-mimi'
 
 export const runtime = 'nodejs'
 
@@ -57,12 +59,24 @@ const BLOCKED_PATTERNS = [
 const isBlockedRequest = (messages: Array<{ role: 'user' | 'assistant'; content: string }>) =>
   messages.some((message) => message.role === 'user' && BLOCKED_PATTERNS.some((pattern) => pattern.test(message.content)))
 
+const SECRET_PATTERNS = [
+  /\b(?:sk_live_|sk_test_|rk_live_|rk_test_|whsec_|gsk_|ghp_|gho_|github_pat_|xox[baprs]-|AIza)[A-Za-z0-9_-]{12,}\b/i,
+  /\bAKIA[0-9A-Z]{16}\b/,
+  /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/,
+  /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
+]
+
+const containsCredentialMaterial = (messages: Array<{ role: 'user' | 'assistant'; content: string }>) =>
+  messages.some((message) => message.role === 'user' && SECRET_PATTERNS.some((pattern) => pattern.test(message.content)))
+
 const POLISH_INSTRUCTION = ` When the user asks you to polish or professionalize a draft, preserve its meaning and return only the improved message, without a preface or quotation marks.`
 
 const jsonError = (error: string, status: number, headers?: HeadersInit) =>
   Response.json({ error }, { status, headers })
 
 export async function handleGroqChat(req: Request) {
+  // Clone before consuming the body so Arcjet can inspect it independently.
+  const arcjetRequest = req.clone()
   // Keep the request body small even if a caller bypasses the frontend's limits.
   const rawBody = await req.text().catch(() => '')
   if (!rawBody || rawBody.length > 12_000) return jsonError('Invalid request.', 400)
@@ -88,6 +102,11 @@ export async function handleGroqChat(req: Request) {
   const sb = await createClient()
   const { data: { user } } = await sb.auth.getUser()
   if (!user) return jsonError('Sign in to chat with Mimi.', 401)
+  const burst = await protectMimiRequest(arcjetRequest, user.id)
+  if (!burst.allowed) {
+    if (burst.code === 'sensitive_info') return jsonError('Please remove email addresses, phone numbers, IP addresses and payment-card details before sending.', 400)
+    return jsonError('Please slow down and try again later.', burst.status, { 'Retry-After': burst.retryAfter ?? '60' })
+  }
 
   let messages: Array<{ role: 'user' | 'assistant'; content: string }>
   let systemPrompt = SYSTEM_PROMPT
@@ -104,15 +123,16 @@ export async function handleGroqChat(req: Request) {
     return jsonError('Please send a valid message.', 400)
   }
   if (!messages.length) return jsonError('Please send a valid message.', 400)
+  if (containsCredentialMaterial(messages)) return jsonError('Please remove API keys, access tokens and private keys before sending.', 400)
   if (isBlockedRequest(messages)) return Response.json({ reply: REFUSAL })
 
-  const key = process.env.GROQ_API_KEY
-  if (!key) return jsonError('Chat is not configured yet. Add the Groq API key on the server.', 503)
+  let key = ''
+  try { key = getGroqApiKey() } catch { return jsonError('Chat is not configured for this environment.', 503) }
 
   // Hash the trusted edge IP with a server secret; never persist the raw address.
   const forwarded = req.headers.get('x-vercel-forwarded-for') ?? req.headers.get('x-forwarded-for') ?? ''
   const ip = forwarded.split(',')[0]?.trim() || 'unknown'
-  const rateSecret = process.env.MIMI_RATE_LIMIT_SECRET || process.env.SUPABASE_SECRET_KEY
+  const rateSecret = getMimiRateLimitSecret()
   if (!rateSecret) return jsonError('Chat is temporarily unavailable. Please try again shortly.', 503)
   const ipHash = createHmac('sha256', rateSecret).update(ip).digest('hex')
 
