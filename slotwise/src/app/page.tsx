@@ -10,7 +10,10 @@ export default async function Home() {
     ? await sb.from('org_members').select('role, organizations(id)').eq('user_id', user.id).eq('role', 'owner')
     : { data: [] }
   const ownerOrgId = (memberships?.[0]?.organizations as { id?: string } | null)?.id
-  const dashboardHref = (plan?: string) => {\n    const destination = plan ? `/dashboard?plan=${plan}` : '/dashboard'\n    return user ? destination : `/login?next=${encodeURIComponent(destination)}`\n  }
+  const dashboardHref = (plan?: string) => {
+    const destination = plan ? `/dashboard?plan=${plan}` : '/dashboard'
+    return user ? destination : `/login?next=${encodeURIComponent(destination)}`
+  }
 
   return (
     <main className="wrap">
