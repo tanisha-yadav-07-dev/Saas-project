@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 const PRACTICES = [
   'Northside Physio', 'Lumen Coaching', 'Fieldstone Clinic', 'Harbor Therapy',
@@ -114,6 +114,7 @@ function ReviewCard({ review }: { review: typeof REVIEWS[number] }) {
 }
 
 export default function HomeLanding({ plansSection }: { plansSection: ReactNode }) {
+  const [showStoreRequired, setShowStoreRequired] = useState(false)
   return (
     <>
       <section className="home-hero">
@@ -165,7 +166,32 @@ export default function HomeLanding({ plansSection }: { plansSection: ReactNode 
         </div>
       </section>
 
-      {plansSection}
+      <div onClickCapture={(event) => {
+        const target = event.target
+        if (target instanceof Element && target.closest('[data-requires-store="true"]')) {
+          event.preventDefault()
+          setShowStoreRequired(true)
+        }
+      }}>
+        {plansSection}
+      </div>
+
+      {showStoreRequired && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setShowStoreRequired(false)
+        }}>
+          <section className="modal panel" role="dialog" aria-modal="true" aria-labelledby="store-required-title">
+            <button type="button" className="modal-close" aria-label="Close" onClick={() => setShowStoreRequired(false)}>×</button>
+            <p className="eyebrow">Plan upgrade</p>
+            <h2 id="store-required-title">You need to own a store first to upgrade.</h2>
+            <p>Create your store and become its owner before purchasing a paid plan.</p>
+            <div className="row">
+              <Link href="/dashboard" className="btn blue">Create your store</Link>
+              <button type="button" className="btn ghost" onClick={() => setShowStoreRequired(false)}>Not now</button>
+            </div>
+          </section>
+        </div>
+      )}
 
       <section className="home-section home-faq">
         <div className="home-faq-intro">
