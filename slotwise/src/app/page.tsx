@@ -10,7 +10,10 @@ export default async function Home() {
     ? await sb.from('org_members').select('role, organizations(id)').eq('user_id', user.id).eq('role', 'owner')
     : { data: [] }
   const ownerOrgId = (memberships?.[0]?.organizations as { id?: string } | null)?.id
-  const dashboardHref = user ? '/dashboard' : '/login?next=%2Fdashboard'
+  const dashboardHref = (plan?: string) => {
+    const destination = plan ? `/dashboard?plan=${plan}` : '/dashboard'
+    return user ? destination : `/login?next=${encodeURIComponent(destination)}`
+  }
 
   return (
     <main className="wrap">
@@ -25,15 +28,20 @@ export default async function Home() {
                 <ul>{p.limits.map((l) => <li key={l}>{l}</li>)}</ul>
                 <div style={{ marginTop: 20 }}>
                   {k === 'starter' ? (
-                    <a href={dashboardHref} className="btn blue">Free</a>
+                    <a href={dashboardHref()} className="btn blue">Free</a>
                   ) : ownerOrgId ? (
                     <form action={A.upgrade}>
                       <input type="hidden" name="org_id" value={ownerOrgId} />
                       <input type="hidden" name="plan" value={k} />
                       <button className="btn blue" type="submit">Pay</button>
                     </form>
+                  ) : user ? (
+                    <form action={A.startPlanCheckout}>
+                      <input type="hidden" name="plan" value={k} />
+                      <button className="btn blue" type="submit">Pay</button>
+                    </form>
                   ) : (
-                    <a href={dashboardHref} className="btn blue">Pay</a>
+                    <a href={dashboardHref(k)} className="btn blue">Pay</a>
                   )}
                 </div>
               </article>

@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import Flash from '@/components/Flash'
 import { createClient } from '@/lib/server'
 import ProfileForm from '@/components/ProfileForm'
+import WorkspaceShell from '@/components/WorkspaceShell'
 
 export const metadata = { title: 'My profile · slotwise.' }
 
@@ -24,7 +25,7 @@ export default async function ProfilePage() {
     .maybeSingle()
 
   if (error) {
-    return <main className="wrap narrow dash"><h1 className="display">My profile.</h1><p className="flash err">Your profile could not be loaded. Please refresh and try again.</p></main>
+    return <WorkspaceShell email={user.email ?? "Account"}><main className="wrap narrow dash"><h1 className="display">My profile.</h1><p className="flash err">Your profile could not be loaded. Please refresh and try again.</p></main></WorkspaceShell>
   }
 
   const resumePath = profile?.resume_path === `${user.id}/resume` ? profile.resume_path : null
@@ -33,7 +34,7 @@ export default async function ProfilePage() {
     : { data: null }
 
   return (
-    <main className="wrap narrow dash" style={{ paddingTop: 44 }}>
+    <WorkspaceShell email={user.email ?? "Account"}><main className="wrap narrow dash" style={{ paddingTop: 44 }}>
       <div>
         <div className="eyebrow">Your account</div>
         <h1 className="display" style={{ fontSize: 'clamp(38px,5vw,58px)' }}>My profile.</h1>
@@ -89,6 +90,6 @@ export default async function ProfilePage() {
         </div>
 
       </ProfileForm>
-    </main>
+    </main></WorkspaceShell>
   )
 }

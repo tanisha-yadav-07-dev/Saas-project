@@ -1,9 +1,11 @@
 import { redirect } from 'next/navigation'
+import Link from 'next/link'
 import Flash from '@/components/Flash'
 import { LocalTime } from '@/components/client'
 import { createAdmin, createClient } from '@/lib/server'
 import { money, PLANS } from '@/lib/util'
 import * as A from '../actions'
+import WorkspaceShell from '@/components/WorkspaceShell'
 
 type SB = Awaited<ReturnType<typeof createClient>>
 const tone = (s: string) => (['paid', 'fulfilled', 'confirmed', 'active'].includes(s) ? 'ok' : ['canceled', 'refunded', 'past_due'].includes(s) ? 'bad' : 'warn')
@@ -23,8 +25,9 @@ const shopifyMessages: Record<string, string> = {
   save_failed: 'The Shopify connection could not be saved. This shop may already be connected to another Slotwise store.',
 }
 
-export default async function Dashboard({ searchParams }: { searchParams: Promise<{ org?: string; shopify?: string }> }) {
+export default async function Dashboard({ searchParams }: { searchParams: Promise<{ org?: string; shopify?: string; plan?: string }> }) {
   const sp = await searchParams
+  const requestedPlan = sp.plan === 'pro' || sp.plan === 'enterprise' ? sp.plan : undefined
   const sb = await createClient()
   const { data: { user } } = await sb.auth.getUser()
   if (!user) redirect('/login?next=/dashboard')
@@ -33,19 +36,56 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const m = mem?.find((x: any) => {
     const organization = Array.isArray(x.organizations) ? x.organizations[0] : x.organizations
     return organization?.slug === sp.org
-  }) ?? mem?.[0]
+  }) ?? mem?.find((x: any) => x.role === 'owner') ?? mem?.[0]
+  const hasOwnedWorkspace = Boolean(mem?.some((x: any) => x.role === 'owner'))
+
+  if (requestedPlan && !hasOwnedWorkspace) {
+    return (
+      <WorkspaceShell email={user.email ?? 'Account'}>
+        <main className="wrap narrow dash">
+          <div className="kicker">Secure checkout</div>
+          <h1 className="display">Continue to payment.</h1>
+          <p className="sub">Your {PLANS[requestedPlan].label} plan is selected. Continue to Stripe’s secure test checkout. No storefront will be opened.</p>
+          <Flash />
+          <form action={A.startPlanCheckout} className="panel stack">
+            <input type="hidden" name="plan" value={requestedPlan} />
+            <button className="btn blue" type="submit">Continue to Stripe test checkout</button>
+          </form>
+        </main>
+      </WorkspaceShell>
+    )
+  }
 
   if (!m) {
     return (
-      <main className="wrap narrow dash">
-        <div className="kicker">Get started</div><h2>Open your store.</h2><Flash />
-        <form action={A.createStore} className="card stack">
-          <input name="name" placeholder="Store name" required minLength={2} maxLength={80} />
-          <input name="slug" placeholder="url-slug" pattern="[a-z0-9\\-]{3,40}" required />
-          <select name="currency" defaultValue="USD"><option>USD</option><option>EUR</option><option>GBP</option><option>INR</option></select>
-          <button className="btn red">Create store</button>
-        </form>
-      </main>
+      <WorkspaceShell email={user.email ?? "Account"}>
+        <main className="wrap dash">
+          <section className="workspace-overview">
+            <div className="kicker">Your account</div>
+            <h1 className="display">Dashboard.</h1>
+            <p className="sub">Manage your stores, messages, schedule and account settings from one place.</p>
+            <div className="workspace-shortcuts">
+              <Link href="/my-stores" className="workspace-shortcut"><span>▦</span><b>My stores</b><small>View and manage your stores</small></Link>
+              <Link href="/messages" className="workspace-shortcut"><span>✉</span><b>Messages</b><small>Review messages you have sent</small></Link>
+              <Link href="/scheduled" className="workspace-shortcut"><span>◷</span><b>Schedule</b><small>View your session requests</small></Link>
+            </div>
+          </section>
+          <div className="panel">
+            <div className="kicker">Get started</div>
+            <h2>Open your store.</h2>
+            <p className="mute">Create a store whenever you are ready. Your account dashboard and settings are available now.</p>
+            <Flash />
+            {requestedPlan && <p className="mute small">Your {PLANS[requestedPlan].label} plan is selected. Create your workspace first; you will then continue to secure Stripe test checkout.</p>}
+            <form action={A.createStore} className="card stack">
+              <input name="name" placeholder="Store name" required minLength={2} maxLength={80} />
+              <input name="slug" placeholder="url-slug" pattern="[a-z0-9\\-]{3,40}" required />
+              <select name="currency" defaultValue="USD"><option>USD</option><option>EUR</option><option>GBP</option><option>INR</option></select>
+              {requestedPlan && <input type="hidden" name="plan" value={requestedPlan} />}
+              <button className="btn red">{requestedPlan ? 'Create workspace & continue to payment' : 'Create store'}</button>
+            </form>
+          </div>
+        </main>
+      </WorkspaceShell>
     )
   }
 
@@ -64,7 +104,16 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const cur = org.currency as string
 
   return (
-    <main className="wrap dash">
+    <WorkspaceShell email={user.email ?? "Account"}><main className="wrap dash">
+      <section className="workspace-overview">
+        <div className="kicker">Your workspace</div><h1 className="display">Overview.</h1>
+        <p className="sub">Your stores, conversations and upcoming sessions in one place.</p>
+        <div className="workspace-shortcuts">
+          <Link href="/my-stores" className="workspace-shortcut"><span>▦</span><b>My stores</b><small>Manage your storefronts</small></Link>
+          <Link href="/messages" className="workspace-shortcut"><span>✉</span><b>Messages</b><small>Review messages you have sent</small></Link>
+          <Link href="/scheduled" className="workspace-shortcut"><span>◷</span><b>Schedule</b><small>View requests and saved profiles</small></Link>
+        </div>
+      </section>
       <div className="row">
         <div><div className="kicker">{role} · {PLANS[(sub?.plan ?? 'starter') as keyof typeof PLANS].label}</div><h2 style={{ margin: '8px 0 0' }}>{org.name}</h2></div>
         <span className="spacer" />
@@ -170,7 +219,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
               {staff.orders.map((o: any) => <tr key={o.id}><td><LocalTime iso={o.created_at} /></td><td>{o.item_count}</td><td><Pill s={o.status} /></td></tr>)}</tbody></table></div></div>
         </>
       )}
-    </main>
+    </main></WorkspaceShell>
   )
 }
 
