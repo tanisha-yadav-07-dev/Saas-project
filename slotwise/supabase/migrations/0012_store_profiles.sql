@@ -9,8 +9,6 @@ alter table public.organizations
     check (description is null or char_length(description) between 10 and 500),
   add constraint organizations_keywords_count
     check (cardinality(keywords) <= 8),
-  add constraint organizations_keywords_format
-    check (keywords <@ array(select unnest(keywords))),
   add constraint organizations_category_valid
     check (category is null or category in ('doctor', 'coach', 'consultant'));
 
@@ -34,9 +32,9 @@ declare
   v_org uuid;
 begin
   if v_user is null then raise exception 'AUTH_REQUIRED'; end if;
-  if char_length(btrim(p_name)) not between 2 and 80 then raise exception 'INVALID: store name must be 2-80 characters'; end if;
-  if char_length(btrim(p_description)) not between 10 and 500 then raise exception 'INVALID: description must be 10-500 characters'; end if;
-  if p_category not in ('doctor', 'coach', 'consultant') then raise exception 'INVALID: choose a valid store category'; end if;
+  if p_name is null or char_length(btrim(p_name)) not between 2 and 80 then raise exception 'INVALID: store name must be 2-80 characters'; end if;
+  if p_description is null or char_length(btrim(p_description)) not between 10 and 500 then raise exception 'INVALID: description must be 10-500 characters'; end if;
+  if p_category is null or p_category is null or p_category not in ('doctor', 'coach', 'consultant') then raise exception 'INVALID: choose a valid store category'; end if;
   if p_currency not in ('USD', 'EUR', 'GBP', 'INR') then raise exception 'INVALID: unsupported currency'; end if;
   if p_keywords is null or cardinality(p_keywords) not between 1 and 8
      or exists (select 1 from unnest(p_keywords) k where k !~ '^[a-z0-9][a-z0-9 -]{0,31}$') then
