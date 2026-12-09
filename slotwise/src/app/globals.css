@@ -121,11 +121,11 @@ td{padding:11px 8px;border-bottom:1px solid var(--line);vertical-align:middle}.s
 .err{color:var(--bad);font-size:13px;margin:10px 0 0}
 
 /* Mimi sidebar + tips */
-.mimi-fab{position:fixed;right:20px;bottom:20px;z-index:83;display:flex;align-items:center;gap:10px;background:var(--ink);color:#fff;border:0;border-radius:999px;padding:8px 14px 8px 8px;font-weight:700;cursor:pointer;box-shadow:0 12px 30px rgba(14,26,61,.3)}
+.mimi-fab{position:fixed;right:20px;bottom:20px;z-index:54;display:flex;align-items:center;gap:10px;background:var(--ink);color:#fff;border:0;border-radius:999px;padding:8px 14px 8px 8px;font-weight:700;cursor:pointer;box-shadow:0 12px 30px rgba(14,26,61,.3)}
 .mimi-fab span{width:32px;height:32px;border-radius:50%;background:var(--brand);display:grid;place-items:center}
 .mimi-fab kbd{font:700 11px/1 inherit;background:rgba(255,255,255,.16);border-radius:6px;padding:4px 7px}
-.mimi-backdrop{position:fixed;inset:0;z-index:84;border:0;background:rgba(14,26,61,.16);backdrop-filter:blur(1px)}
-.mimi{position:fixed;top:0;right:0;bottom:0;width:min(380px,100vw);max-width:100vw;z-index:85;background:#fff;border-left:1px solid var(--line);display:flex;flex-direction:column;transform:translateX(100%);visibility:hidden;transition:transform .25s,visibility 0s .25s;box-shadow:-20px 0 50px rgba(14,26,61,.08)}
+.mimi-backdrop{position:fixed;inset:0;z-index:55;border:0;background:rgba(14,26,61,.16);backdrop-filter:blur(1px)}
+.mimi{position:fixed;top:0;right:0;bottom:0;width:min(380px,100vw);max-width:100vw;z-index:56;background:#fff;border-left:1px solid var(--line);display:flex;flex-direction:column;transform:translateX(100%);visibility:hidden;transition:transform .25s,visibility 0s .25s;box-shadow:-20px 0 50px rgba(14,26,61,.08)}
 .mimi.open{transform:none;visibility:visible;transition:transform .25s}
 .mimi header{display:flex;align-items:center;gap:12px;padding:18px 20px;border-bottom:1px solid var(--line)}
 .mimi header .avatar{background:var(--brand);color:#fff}.mimi header h3{margin:0;font-size:16px}
