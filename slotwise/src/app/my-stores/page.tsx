@@ -12,7 +12,7 @@ export default async function MyStoresPage() {
 
   const { data: memberships, error } = await sb
     .from('org_members')
-    .select('role, organizations(id, slug, name, currency)')
+    .select('role, organizations(id, slug, name, currency, description, keywords, category)')
     .eq('user_id', user.id)
     .neq('role', 'customer')
 
@@ -35,10 +35,11 @@ export default async function MyStoresPage() {
               <article className="card" key={item.org.id}>
                 <span className="tag">{item.role} · {item.org.currency}</span>
                 <h3>{item.org.name}</h3>
-                <p className="mute small">slotwise./{item.org.slug}</p>
+                <p className="mute small">{item.org.description || 'Add a description to your store.'}</p>
+                <p className="mute small">{item.org.category ? item.org.category[0].toUpperCase() + item.org.category.slice(1) : 'Category not set'}</p>
                 <div className="row" style={{ marginTop: 18 }}>
-                  <Link href={'/dashboard?org=' + encodeURIComponent(item.org.slug)} className="btn sm blue">Manage store</Link>
-                  <Link href={'/store/' + encodeURIComponent(item.org.slug)} className="btn sm ghost">View store</Link>
+                  <Link href={'/my-stores/' + encodeURIComponent(item.org.slug)} className="btn sm blue">Open store</Link>
+                  <Link href={'/store/' + encodeURIComponent(item.org.slug)} className="btn sm ghost">View storefront</Link>
                 </div>
               </article>
             ))}
