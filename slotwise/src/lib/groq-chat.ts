@@ -167,6 +167,12 @@ export async function handleGroqChat(req: Request) {
   const reply = data?.choices?.[0]?.message?.content?.trim()
 
   if (typeof reply !== 'string' || !reply) return jsonError('Mimi could not answer right now. Please try again later.', 502)
-  if (polish.success && reply.length > 2200) return jsonError('Mimi could not polish this draft. Please try again.', 502)
+  if (polish.success) {
+    const isAssistantGreeting = /^(?:hello|hi)[!, ]+i.{0,4}m mimi\\b/i.test(reply) || /how can i help you today[.!?]*$/i.test(reply)
+    const isRefusal = /^i.{0,4}m not supposed to help polish/i.test(reply) || reply === REFUSAL
+    if (reply.length > 2200 || isAssistantGreeting || isRefusal) {
+      return jsonError('Mimi could not safely polish this draft. Your original message is unchanged.', 422)
+    }
+  }
   return Response.json({ reply }, { headers: { 'Cache-Control': 'no-store' } })
 }
