@@ -349,8 +349,9 @@ export async function createStore(fd: FormData) {
     return back('/dashboard', 'err', 'Add 1–8 valid keywords separated by commas.')
   }
 
-  const { sb } = await session()
-  const { data: orgId, error } = await sb.rpc('create_organization_profile', {
+  const { sb, user } = await session()
+  const { data: orgId, error } = await createAdmin().rpc('create_organization_profile', {
+    p_actor: user.id,
     p_name: p.data.name,
     p_description: p.data.description,
     p_keywords: keywords,
@@ -378,8 +379,9 @@ export async function updateStoreProfile(fd: FormData) {
   if (!keywords.length || keywords.length !== p.data.keywords.split(',').filter((tag) => tag.trim()).length) {
     return back('/my-stores', 'err', 'Add 1–8 valid keywords separated by commas.')
   }
-  const { sb } = await session()
-  const { data, error } = await sb.rpc('update_organization_profile', {
+  const { sb, user } = await session()
+  const { data, error } = await createAdmin().rpc('update_organization_profile', {
+    p_actor: user.id,
     p_org: p.data.org_id,
     p_name: p.data.name,
     p_description: p.data.description,
