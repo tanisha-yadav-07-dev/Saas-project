@@ -342,8 +342,12 @@ function parseStoreKeywords(value: string) {
 }
 
 export async function createStore(fd: FormData) {
+  const shopifyShop = String(fd.get('shopify_shop') ?? '').trim().toLowerCase()
   const p = storeProfileInput.safeParse(Object.fromEntries(fd))
   if (!p.success) return back('/dashboard', 'err', 'Enter a store name, a description (10–500 characters), valid keywords and a category.')
+  if (shopifyShop && !/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(shopifyShop)) {
+    return back('/dashboard', 'err', 'Enter a valid Shopify myshopify.com store domain, or leave it blank.')
+  }
   const keywords = parseStoreKeywords(p.data.keywords)
   if (!keywords.length || keywords.length !== p.data.keywords.split(',').filter((tag) => tag.trim()).length) {
     return back('/dashboard', 'err', 'Add 1–8 valid keywords separated by commas.')
@@ -364,6 +368,14 @@ export async function createStore(fd: FormData) {
   }
   const { data: created, error: lookupError } = await sb.from('organizations').select('slug').eq('id', orgId).single()
   if (lookupError || !created?.slug) return back('/my-stores', 'err', 'Your store was created, but its details could not be opened. Refresh My stores.')
+  if (shopifyShop) {
+    // Create the Slotwise organization first; OAuth must bind to its real ID.
+    // The connect route re-checks the authenticated owner/admin membership.
+    const connect = new URL('/api/integrations/shopify/connect', SITE())
+    connect.searchParams.set('org', orgId)
+    connect.searchParams.set('shop', shopifyShop)
+    redirect(connect.toString())
+  }
   redirect(`/my-stores/${encodeURIComponent(created.slug)}`)
 }
 
