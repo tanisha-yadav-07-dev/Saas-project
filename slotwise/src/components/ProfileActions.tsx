@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { requestSession, sendMessage, toggleSave } from '@/app/member-actions'
 
 type PolishTone = 'professional' | 'friendly' | 'short' | 'smart'
@@ -22,6 +22,34 @@ export default function ProfileActions({ id, signedIn, saved }: { id: string; si
   const [iso, setIso] = useState('')
   const [toneMenuOpen, setToneMenuOpen] = useState(false)
   const [selectedTone, setSelectedTone] = useState<PolishTone | null>(null)
+  const toneWrapRef = useRef<HTMLDivElement>(null)
+  const toneButtonRef = useRef<HTMLButtonElement>(null)
+  const toneMenuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!toneMenuOpen) return
+
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (event.target instanceof Node && !toneWrapRef.current?.contains(event.target)) {
+        setToneMenuOpen(false)
+      }
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setToneMenuOpen(false)
+        toneButtonRef.current?.focus()
+      }
+    }
+
+    document.addEventListener('pointerdown', closeOnOutsidePointer)
+    document.addEventListener('keydown', closeOnEscape)
+    toneMenuRef.current?.querySelector<HTMLButtonElement>('button[role="menuitem"]')?.focus()
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsidePointer)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [toneMenuOpen])
 
   if (!signedIn) {
     return <div className="card"><h3>Sign in to message, schedule or save</h3><p className="mute">It only takes a minute.</p><Link className="btn blue" href={`/login?next=/booking/${id}`}>Sign in</Link></div>
@@ -39,6 +67,7 @@ export default function ProfileActions({ id, signedIn, saved }: { id: string; si
     if (draft.length < 3 || busy) return
 
     setToneMenuOpen(false)
+    toneButtonRef.current?.focus()
     setBusy(true)
     setErr('')
 
@@ -72,12 +101,14 @@ export default function ProfileActions({ id, signedIn, saved }: { id: string; si
         <input type="hidden" name="id" value={id} />
         <textarea name="body" rows={7} required maxLength={2000} value={text} disabled={busy} onChange={(e) => setText(e.target.value)} placeholder="Hi, I would like to ask about…" />
         <div className="row polish-controls">
-          <div className="polish-menu-wrap">
+          <div ref={toneWrapRef} className={`polish-menu-wrap${toneMenuOpen ? ' open' : ''}`}>
             <button
               type="button"
+              ref={toneButtonRef}
               className="btn sm"
               disabled={busy || text.trim().length < 3}
               aria-haspopup="menu"
+              aria-controls="profile-message-tone-menu"
               aria-expanded={toneMenuOpen}
               onClick={() => setToneMenuOpen((open) => !open)}
             >
@@ -85,7 +116,7 @@ export default function ProfileActions({ id, signedIn, saved }: { id: string; si
               <span aria-hidden="true">⌄</span>
             </button>
             {toneMenuOpen && (
-              <div className="polish-menu" role="menu" aria-label="Choose a writing tone">
+              <div ref={toneMenuRef} id="profile-message-tone-menu" className="polish-menu" role="menu" aria-label="Choose a writing tone">
                 <div className="polish-menu-title">Choose a tone</div>
                 {TONES.map((tone) => (
                   <button
