@@ -34,6 +34,15 @@ export default function ProfileActions({ id, signedIn, saved }: { id: string; si
         setToneMenuOpen(false)
       }
     }
+    const moveWithinMenu = (event: KeyboardEvent) => {
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+      const items = Array.from(toneMenuRef.current?.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]') ?? [])
+      if (!items.length) return
+      event.preventDefault()
+      const current = items.indexOf(document.activeElement as HTMLButtonElement)
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : event.key === 'ArrowDown' ? (current + 1 + items.length) % items.length : (current <= 0 ? items.length - 1 : current - 1)
+      items[next].focus()
+    }
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault()
@@ -44,10 +53,12 @@ export default function ProfileActions({ id, signedIn, saved }: { id: string; si
 
     document.addEventListener('pointerdown', closeOnOutsidePointer)
     document.addEventListener('keydown', closeOnEscape)
+    toneMenuRef.current?.addEventListener('keydown', moveWithinMenu)
     toneMenuRef.current?.querySelector<HTMLButtonElement>('button[role="menuitem"]')?.focus()
     return () => {
       document.removeEventListener('pointerdown', closeOnOutsidePointer)
       document.removeEventListener('keydown', closeOnEscape)
+      toneMenuRef.current?.removeEventListener('keydown', moveWithinMenu)
     }
   }, [toneMenuOpen])
 
