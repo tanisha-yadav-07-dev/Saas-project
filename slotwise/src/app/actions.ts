@@ -350,6 +350,7 @@ export async function createStore(fd: FormData) {
   }
 
   const { sb, user } = await session()
+  if (!user) return back('/login?next=%2Fdashboard', 'err', 'Sign in to create a store.')
   const { data: orgId, error } = await createAdmin().rpc('create_organization_profile', {
     p_actor: user.id,
     p_name: p.data.name,
@@ -380,6 +381,7 @@ export async function updateStoreProfile(fd: FormData) {
     return back('/my-stores', 'err', 'Add 1–8 valid keywords separated by commas.')
   }
   const { sb, user } = await session()
+  if (!user) return back('/login?next=%2Fmy-stores', 'err', 'Sign in to edit this store.')
   const { data, error } = await createAdmin().rpc('update_organization_profile', {
     p_actor: user.id,
     p_org: p.data.org_id,
