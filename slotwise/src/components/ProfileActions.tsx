@@ -4,6 +4,15 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { requestSession, sendMessage, toggleSave } from '@/app/member-actions'
 
+type PolishTone = 'professional' | 'friendly' | 'short' | 'smart'
+
+const TONES: { value: PolishTone; label: string; detail: string }[] = [
+  { value: 'professional', label: 'Professional', detail: 'Polished and respectful' },
+  { value: 'friendly', label: 'Friendly', detail: 'Warm and approachable' },
+  { value: 'short', label: 'Short', detail: 'Concise and clear' },
+  { value: 'smart', label: 'Smart', detail: 'Confident and articulate' },
+]
+
 export default function ProfileActions({ id, signedIn, saved }: { id: string; signedIn: boolean; saved: boolean }) {
   const [on, setOn] = useState(saved)
   const [text, setText] = useState('')
@@ -11,6 +20,8 @@ export default function ProfileActions({ id, signedIn, saved }: { id: string; si
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [iso, setIso] = useState('')
+  const [toneMenuOpen, setToneMenuOpen] = useState(false)
+  const [selectedTone, setSelectedTone] = useState<PolishTone | null>(null)
 
   if (!signedIn) {
     return <div className="card"><h3>Sign in to message, schedule or save</h3><p className="mute">It only takes a minute.</p><Link className="btn blue" href={`/login?next=/booking/${id}`}>Sign in</Link></div>
@@ -23,13 +34,35 @@ export default function ProfileActions({ id, signedIn, saved }: { id: string; si
     if (!r.ok) setOn(!next)
   }
 
-  async function polish() {
-    setBusy(true); setErr('')
-    const r = await fetch('/api/mimi', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'polish', messages: [{ role: 'user', content: text }] }) }).catch(() => null)
-    const j = await r?.json().catch(() => ({}))
-    setBusy(false)
-    if (!r?.ok || !j.reply) return setErr(j?.error ?? 'Mimi is unavailable right now.')
-    setBefore(text); setText(j.reply)
+  async function polish(tone: PolishTone) {
+    const draft = text.trim()
+    if (draft.length < 3 || busy) return
+
+    setToneMenuOpen(false)
+    setBusy(true)
+    setErr('')
+
+    try {
+      const r = await fetch('/api/mimi', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ mode: 'polish', draft, tone }),
+        cache: 'no-store',
+      })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok || typeof j.reply !== 'string' || !j.reply.trim()) {
+        setErr(typeof j.error === 'string' ? j.error : 'Mimi could not polish this draft. Your original message is unchanged.')
+        return
+      }
+
+      setBefore(text)
+      setText(j.reply.trim())
+      setSelectedTone(tone)
+    } catch {
+      setErr('Mimi is unavailable right now. Your original message is unchanged.')
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -37,14 +70,46 @@ export default function ProfileActions({ id, signedIn, saved }: { id: string; si
       <form action={sendMessage} className="card stack">
         <h3>Send a message</h3>
         <input type="hidden" name="id" value={id} />
-        <textarea name="body" rows={7} required maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} placeholder="Hi, I would like to ask about…" />
-        <div className="row">
-          <button type="button" className="btn sm" disabled={busy || text.trim().length < 3} onClick={polish}>{busy ? 'Mimi is writing…' : '✨ Polish with Mimi'}</button>
-          {before !== null && <button type="button" className="btn sm ghost" onClick={() => { setText(before); setBefore(null) }}>Undo</button>}
+        <textarea name="body" rows={7} required maxLength={2000} value={text} disabled={busy} onChange={(e) => setText(e.target.value)} placeholder="Hi, I would like to ask about…" />
+        <div className="row polish-controls">
+          <div className="polish-menu-wrap">
+            <button
+              type="button"
+              className="btn sm"
+              disabled={busy || text.trim().length < 3}
+              aria-haspopup="menu"
+              aria-expanded={toneMenuOpen}
+              onClick={() => setToneMenuOpen((open) => !open)}
+            >
+              {busy ? 'Mimi is polishing…' : '✨ Polish with Mimi'}
+              <span aria-hidden="true">⌄</span>
+            </button>
+            {toneMenuOpen && (
+              <div className="polish-menu" role="menu" aria-label="Choose a writing tone">
+                <div className="polish-menu-title">Choose a tone</div>
+                {TONES.map((tone) => (
+                  <button
+                    key={tone.value}
+                    type="button"
+                    role="menuitem"
+                    className="polish-menu-option"
+                    onClick={() => void polish(tone.value)}
+                  >
+                    <span>
+                      <b>{tone.label}</b>
+                      <small>{tone.detail}</small>
+                    </span>
+                    {selectedTone === tone.value && <span className="polish-selected" aria-label="Last used tone">✓</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          {before !== null && <button type="button" className="btn sm ghost" disabled={busy} onClick={() => { setText(before); setBefore(null); setSelectedTone(null); setErr('') }}>Undo</button>}
           <span className="spacer" /><span className="mute small">{text.length}/2000</span>
         </div>
         {err && <p className="err" role="alert">{err}</p>}
-        <button className="btn blue" disabled={!text.trim()}>Send message</button>
+        <button className="btn blue" disabled={!text.trim() || busy}>Send message</button>
       </form>
 
       <div className="stack" style={{ display: 'grid', gap: 18, alignContent: 'start' }}>
