@@ -11,21 +11,7 @@ type SB = Awaited<ReturnType<typeof createClient>>
 const tone = (s: string) => (['paid', 'fulfilled', 'confirmed', 'active'].includes(s) ? 'ok' : ['canceled', 'refunded', 'past_due'].includes(s) ? 'bad' : 'warn')
 const Pill = ({ s }: { s: string }) => <span className={`pill ${tone(s)}`}>{s}</span>
 
-const shopifyMessages: Record<string, string> = {
-  connected: 'Shopify authorization completed. Slotwise can now securely access the approved read-only scopes.',
-  not_configured: 'Add the Shopify app credentials and token encryption key to the server environment before connecting.',
-  invalid_store: 'Enter a valid Shopify myshopify.com store domain.',
-  forbidden: 'Only this store’s owner or an admin can connect Shopify.',
-  verification_failed: 'Shopify callback verification failed. Please start the connection again.',
-  state_failed: 'The Shopify connection session could not be verified. Please try again.',
-  state_expired: 'The Shopify authorization expired. Please start again.',
-  session_changed: 'Your Slotwise sign-in changed during authorization. Please sign in and try again.',
-  token_exchange_failed: 'Shopify did not approve the authorization code. Check the app URL and callback URL settings.',
-  token_response_invalid: 'Shopify returned an incomplete token response.',
-  save_failed: 'The Shopify connection could not be saved. This shop may already be connected to another Slotwise store.',
-}
-
-export default async function Dashboard({ searchParams }: { searchParams: Promise<{ org?: string; shopify?: string }> }) {
+export default async function Dashboard({ searchParams }: { searchParams: Promise<{ org?: string }> }) {
   const sp = await searchParams
   const sb = await createClient()
   const { data: { user } } = await sb.auth.getUser()
@@ -72,16 +58,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
               </select>
               <label htmlFor="new-store-currency">Store currency</label>
               <select id="new-store-currency" name="currency" defaultValue="USD"><option>USD</option><option>EUR</option><option>GBP</option><option>INR</option></select>
-              <section className="store-create-integration" aria-labelledby="new-store-shopify-heading">
-                <div className="store-create-integration-copy">
-                  <span className="kicker">Optional integration</span>
-                  <h3 id="new-store-shopify-heading">Connect with Shopify</h3>
-                  <p className="mute small">Already have a Shopify store? Add its domain and continue to Shopify to approve the connection after your Slotwise store is created.</p>
-                </div>
-                <label htmlFor="new-store-shopify-domain">Shopify store domain</label>
-                <input id="new-store-shopify-domain" name="shopify_shop" type="text" placeholder="your-store.myshopify.com" autoComplete="url" pattern="[A-Za-z0-9][A-Za-z0-9-]*\.myshopify\.com" maxLength={120} />
-                <small className="mute">Leave this blank to connect Shopify later from your store dashboard.</small>
-              </section>
               <p className="mute small">Your Slotwise store URL is generated automatically.</p>
               <button className="btn red" type="submit">Create store</button>
             </form>
@@ -99,9 +75,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const readOnly = sub?.status !== 'active'
   const d = isAdmin ? await loadAdmin(sb, org.id) : null
   const staff = role === 'staff' ? await loadStaff(sb, org.id) : null
-  const { data: shopifyConnection } = isAdmin
-    ? await createAdmin().from('shopify_connections').select('shop_domain,granted_scopes').eq('org_id', org.id).maybeSingle()
-    : { data: null }
   const hid = (<><input type="hidden" name="org_id" value={org.id} /><input type="hidden" name="slug" value={org.slug} /></>)
   const cur = org.currency as string
 
@@ -122,20 +95,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
       {d && (
         <>
-          {sp.shopify && <div className="banner">{shopifyMessages[sp.shopify] ?? 'Shopify connection could not be completed.'}</div>}
-          <div className="panel">
-            <h3>Shopify authorization</h3>
-            {shopifyConnection
-              ? <p className="small">Connected: <b>{shopifyConnection.shop_domain}</b></p>
-              : <p className="mute small">Connect an existing Shopify shop to authorize Slotwise to read its products, orders and inventory.</p>}
-            {shopifyConnection?.granted_scopes && <p className="mute small">Approved scopes: {shopifyConnection.granted_scopes}</p>}
-            <form method="get" action="/api/integrations/shopify/connect" className="row" style={{ marginTop: 12 }}>
-              <input type="hidden" name="org" value={org.id} />
-              <input name="shop" type="text" placeholder="your-store.myshopify.com" required pattern="[A-Za-z0-9][A-Za-z0-9-]*\.myshopify\.com" aria-label="Shopify store domain" />
-              <button className="btn sm blue">Connect Shopify</button>
-            </form>
-            <p className="mute small">Read-only access is requested. Your Shopify credentials are encrypted and never sent to the browser. Product and order importing is a separate next step.</p>
-          </div>
           <div className="stats">
             <div className="stat"><strong>{money(d.stats?.revenue_cents ?? 0, cur)}</strong><span>revenue ({d.stats?.orders_paid ?? 0} paid orders)</span></div>
             <div className="stat"><strong>{d.stats?.bookings_active ?? 0}</strong><span>active bookings</span></div>
