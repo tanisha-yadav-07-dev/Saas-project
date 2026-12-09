@@ -371,10 +371,8 @@ export async function createStore(fd: FormData) {
   if (shopifyShop) {
     // Create the Slotwise organization first; OAuth must bind to its real ID.
     // The connect route re-checks the authenticated owner/admin membership.
-    const connect = new URL('/api/integrations/shopify/connect', SITE())
-    connect.searchParams.set('org', orgId)
-    connect.searchParams.set('shop', shopifyShop)
-    redirect(connect.toString())
+    const connect = new URLSearchParams({ org: orgId, shop: shopifyShop })
+    redirect(`/api/integrations/shopify/connect?${connect.toString()}`)
   }
   redirect(`/my-stores/${encodeURIComponent(created.slug)}`)
 }
