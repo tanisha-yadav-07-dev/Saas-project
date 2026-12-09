@@ -31,7 +31,6 @@ export default function Mimi({ signedIn, tips }: { signedIn: boolean; tips: bool
     return () => { window.removeEventListener('mimi:open', openIt); window.removeEventListener('keydown', key) }
   }, [])
 
-  useEffect(() => { document.body.classList.toggle('mimi-open', open) }, [open])
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [msgs, open])
   useEffect(() => {
     if (!tips || store.get() === 'done') return
@@ -64,7 +63,8 @@ export default function Mimi({ signedIn, tips }: { signedIn: boolean; tips: bool
         <span>M</span>Mimi<kbd>M</kbd>
       </button>
 
-      <aside className={`mimi ${open ? 'open' : ''}`} aria-hidden={!open} aria-label="Mimi assistant">
+      {open && <button className="mimi-backdrop" type="button" aria-label="Close Mimi assistant" onClick={() => setOpen(false)} />}
+      <aside className={`mimi ${open ? 'open' : ''}`} role="dialog" aria-modal="true" aria-hidden={!open} aria-label="Mimi assistant">
         <header>
           <div className="avatar">M</div>
           <div><h3>Mimi</h3><div className="mute small">Your writing assistant</div></div>
