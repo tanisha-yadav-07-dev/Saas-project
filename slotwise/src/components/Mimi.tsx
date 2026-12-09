@@ -60,9 +60,10 @@ export default function Mimi({ signedIn, tips }: { signedIn: boolean; tips: bool
     }
 
     document.addEventListener('keydown', trapFocus)
-    end.current?.scrollIntoView({ block: 'end' })
     return () => document.removeEventListener('keydown', trapFocus)
-  }, [open, msgs])
+  }, [open])
+
+  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [msgs, open])
   useEffect(() => {
     if (!tips || store.get() === 'done') return
     const t = setTimeout(() => setTour(true), 800)
