@@ -260,3 +260,17 @@ footer{border-top:1px solid var(--line);padding:28px 0 90px;color:var(--mute);fo
 .modal-backdrop .modal .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
 .modal-close{position:absolute;top:14px;right:14px;width:36px;height:36px;border:1px solid var(--line);border-radius:50%;background:#fff;color:var(--mute);font-size:23px;line-height:1;cursor:pointer}
 .modal-close:focus-visible,.modal-backdrop .modal button:focus-visible,.modal-backdrop .modal a:focus-visible{outline:2px solid var(--brand);outline-offset:3px}
+
+/* Store profile creation and editing */
+.store-create-form{display:grid;gap:10px;max-width:680px}
+.store-create-form label,.store-edit-form label{font-size:13px;font-weight:700;color:var(--ink);margin-top:7px}
+.store-create-form input,.store-create-form textarea,.store-create-form select,.store-edit-form input,.store-edit-form textarea,.store-edit-form select{width:100%;min-width:0}
+.store-create-form textarea,.store-edit-form textarea{resize:vertical;min-height:110px}
+.store-detail-card{display:grid;gap:16px;max-width:860px}
+.store-detail-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.store-detail-description{max-width:720px;color:var(--mute);line-height:1.7;white-space:pre-wrap}
+.store-keywords{display:flex;gap:8px;flex-wrap:wrap}
+.store-keyword{display:inline-flex;padding:6px 11px;border:1px solid var(--line);border-radius:999px;background:var(--soft);font-size:12px;color:var(--mute)}
+.store-edit-link{display:inline-flex;align-items:center;gap:8px}
+.store-edit-link svg{width:16px;height:16px}
+@media(max-width:560px){.store-detail-head{flex-direction:column}.store-create-form{padding:18px}}
