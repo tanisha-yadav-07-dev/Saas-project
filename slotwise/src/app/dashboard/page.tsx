@@ -72,7 +72,17 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
               </select>
               <label htmlFor="new-store-currency">Store currency</label>
               <select id="new-store-currency" name="currency" defaultValue="USD"><option>USD</option><option>EUR</option><option>GBP</option><option>INR</option></select>
-              <p className="mute small">Your store URL is generated automatically. You can connect Shopify after creating your store.</p>
+              <section className="store-create-integration" aria-labelledby="new-store-shopify-heading">
+                <div className="store-create-integration-copy">
+                  <span className="kicker">Optional integration</span>
+                  <h3 id="new-store-shopify-heading">Connect with Shopify</h3>
+                  <p className="mute small">Already have a Shopify store? Add its domain and continue to Shopify to approve the connection after your Slotwise store is created.</p>
+                </div>
+                <label htmlFor="new-store-shopify-domain">Shopify store domain</label>
+                <input id="new-store-shopify-domain" name="shopify_shop" type="text" placeholder="your-store.myshopify.com" autoComplete="url" pattern="[A-Za-z0-9][A-Za-z0-9-]*\.myshopify\.com" maxLength={120} />
+                <small className="mute">Leave this blank to connect Shopify later from your store dashboard.</small>
+              </section>
+              <p className="mute small">Your Slotwise store URL is generated automatically.</p>
               <button className="btn red" type="submit">Create store</button>
             </form>
           </div>
