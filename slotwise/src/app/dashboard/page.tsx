@@ -57,11 +57,23 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             <h2>Open your store.</h2>
             <p className="mute">Create a store whenever you are ready. Your account dashboard and settings are available now.</p>
             <Flash />
-            <form action={A.createStore} className="card stack">
-              <input name="name" placeholder="Store name" required minLength={2} maxLength={80} />
-              <input name="slug" placeholder="url-slug" pattern="[a-z0-9\\-]{3,40}" required />
-              <select name="currency" defaultValue="USD"><option>USD</option><option>EUR</option><option>GBP</option><option>INR</option></select>
-              <button className="btn red">Create store</button>
+            <form action={A.createStore} className="card stack store-create-form">
+              <label htmlFor="new-store-name">Store name <span aria-hidden="true">*</span></label>
+              <input id="new-store-name" name="name" placeholder="e.g. Dr. Meera Wellness" required minLength={2} maxLength={80} autoComplete="organization" />
+              <label htmlFor="new-store-description">Description <span aria-hidden="true">*</span></label>
+              <textarea id="new-store-description" name="description" placeholder="Describe your practice, services and what customers can expect." required minLength={10} maxLength={500} rows={4} />
+              <label htmlFor="new-store-keywords">Tags or keywords <span aria-hidden="true">*</span></label>
+              <input id="new-store-keywords" name="keywords" placeholder="wellness, consultation, online" required maxLength={240} />
+              <small className="mute">Separate up to 8 keywords with commas.</small>
+              <label htmlFor="new-store-category">Store category <span aria-hidden="true">*</span></label>
+              <select id="new-store-category" name="category" defaultValue="" required>
+                <option value="" disabled>Select your category</option>
+                <option value="doctor">Doctor</option><option value="coach">Coach</option><option value="consultant">Consultant</option>
+              </select>
+              <label htmlFor="new-store-currency">Store currency</label>
+              <select id="new-store-currency" name="currency" defaultValue="USD"><option>USD</option><option>EUR</option><option>GBP</option><option>INR</option></select>
+              <p className="mute small">Your store URL is generated automatically. You can connect Shopify after creating your store.</p>
+              <button className="btn red" type="submit">Create store</button>
             </form>
           </div>
         </main>
