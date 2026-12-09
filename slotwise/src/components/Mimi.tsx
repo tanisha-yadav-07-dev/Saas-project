@@ -14,6 +14,7 @@ export default function Mimi({ signedIn, tips }: { signedIn: boolean; tips: bool
   const [msgs, setMsgs] = useState<Msg[]>([GREETING])
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  const [copiedIndex, setCopiedIndex] = useState<number | null>(null)
   const [tour, setTour] = useState(false)
   const end = useRef<HTMLDivElement>(null)
 
@@ -37,6 +38,15 @@ export default function Mimi({ signedIn, tips }: { signedIn: boolean; tips: bool
     const t = setTimeout(() => setTour(true), 800)
     return () => clearTimeout(t)
   }, [tips])
+
+  async function copyMessage(content: string, index: number) {
+    try {
+      await navigator.clipboard.writeText(content)
+      setCopiedIndex(index)
+    } catch {
+      setCopiedIndex(null)
+    }
+  }
 
   async function send(content: string) {
     const next = [...msgs, { role: 'user' as const, content }]
@@ -64,7 +74,21 @@ export default function Mimi({ signedIn, tips }: { signedIn: boolean; tips: bool
           {msgs.map((m, i) => (
             <div key={i} className={`msg ${m.role}`}>
               {m.content}
-              {m.role === 'assistant' && i > 0 && <button className="copy" onClick={() => navigator.clipboard?.writeText(m.content)}>Copy</button>}
+              {m.role === 'assistant' && i > 0 && (
+                <button
+                  className="copy"
+                  type="button"
+                  onClick={() => copyMessage(m.content, i)}
+                  aria-label={copiedIndex === i ? 'Copied message' : 'Copy message'}
+                  title={copiedIndex === i ? 'Copied' : 'Copy message'}
+                >
+                  {copiedIndex === i ? (
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>
+                  ) : (
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" /></svg>
+                  )}
+                </button>
+              )}
             </div>
           ))}
           {busy && <div className="msg assistant">Thinking…</div>}
