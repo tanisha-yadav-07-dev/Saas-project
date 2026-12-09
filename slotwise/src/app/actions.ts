@@ -327,17 +327,69 @@ export async function bookSlot(fd: FormData) {
 }
 
 // ───────────── dashboard (RLS is the real gatekeeper; these only shape requests) ─────────────
+const storeProfileInput = z.object({
+  name: z.string().trim().min(2).max(80),
+  description: z.string().trim().min(10).max(500),
+  keywords: z.string().trim().min(2).max(240),
+  category: z.enum(['doctor', 'coach', 'consultant']),
+  currency: z.enum(['USD', 'EUR', 'GBP', 'INR']),
+})
+
+function parseStoreKeywords(value: string) {
+  return [...new Set(value.split(',').map((tag) => tag.trim().toLowerCase()).filter(Boolean))]
+    .filter((tag) => /^[a-z0-9][a-z0-9 -]{0,31}$/.test(tag))
+    .slice(0, 8)
+}
+
 export async function createStore(fd: FormData) {
-  const p = z.object({
-    name: z.string().trim().min(2).max(80),
-    slug: z.string().regex(/^[a-z0-9-]{3,40}$/),
-    currency: z.enum(['USD', 'EUR', 'GBP', 'INR']),
-  }).safeParse(Object.fromEntries(fd))
-  if (!p.success) return back('/dashboard', 'err', 'Name 2+ chars, URL slug 3-40 lowercase letters, digits or dashes.')
+  const p = storeProfileInput.safeParse(Object.fromEntries(fd))
+  if (!p.success) return back('/dashboard', 'err', 'Enter a store name, a description (10–500 characters), valid keywords and a category.')
+  const keywords = parseStoreKeywords(p.data.keywords)
+  if (!keywords.length || keywords.length !== p.data.keywords.split(',').filter((tag) => tag.trim()).length) {
+    return back('/dashboard', 'err', 'Add 1–8 valid keywords separated by commas.')
+  }
+
   const { sb } = await session()
-  const { error } = await sb.rpc('create_organization', { p_name: p.data.name, p_slug: p.data.slug, p_currency: p.data.currency })
-  if (error) return back('/dashboard', 'err', explain(error))
-  redirect(`/dashboard?org=${p.data.slug}`)
+  const { data: orgId, error } = await sb.rpc('create_organization_profile', {
+    p_name: p.data.name,
+    p_description: p.data.description,
+    p_keywords: keywords,
+    p_category: p.data.category,
+    p_currency: p.data.currency,
+  })
+  if (error || typeof orgId !== 'string' || !uuid.safeParse(orgId).success) {
+    return back('/dashboard', 'err', error ? explain(error) : 'The store could not be created.')
+  }
+  const { data: created, error: lookupError } = await sb.from('organizations').select('slug').eq('id', orgId).single()
+  if (lookupError || !created?.slug) return back('/my-stores', 'err', 'Your store was created, but its details could not be opened. Refresh My stores.')
+  redirect(`/my-stores/${encodeURIComponent(created.slug)}`)
+}
+
+export async function updateStoreProfile(fd: FormData) {
+  const p = z.object({
+    org_id: uuid,
+    name: z.string().trim().min(2).max(80),
+    description: z.string().trim().min(10).max(500),
+    keywords: z.string().trim().min(2).max(240),
+    category: z.enum(['doctor', 'coach', 'consultant']),
+  }).safeParse(Object.fromEntries(fd))
+  if (!p.success) return back('/my-stores', 'err', 'Check the store name, description, keywords and category.')
+  const keywords = parseStoreKeywords(p.data.keywords)
+  if (!keywords.length || keywords.length !== p.data.keywords.split(',').filter((tag) => tag.trim()).length) {
+    return back('/my-stores', 'err', 'Add 1–8 valid keywords separated by commas.')
+  }
+  const { sb } = await session()
+  const { data, error } = await sb.rpc('update_organization_profile', {
+    p_org: p.data.org_id,
+    p_name: p.data.name,
+    p_description: p.data.description,
+    p_keywords: keywords,
+    p_category: p.data.category,
+  })
+  if (error || data !== true) return back('/my-stores', 'err', error ? explain(error) : 'You do not have permission to edit this store.')
+  const { data: org } = await sb.from('organizations').select('slug').eq('id', p.data.org_id).single()
+  if (!org?.slug) return back('/my-stores', 'err', 'Store details were saved, but the store page could not be opened.')
+  redirect(`/my-stores/${encodeURIComponent(org.slug)}?saved=1`)
 }
 
 const item = z.object({
