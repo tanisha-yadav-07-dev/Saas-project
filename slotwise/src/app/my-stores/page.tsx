@@ -34,7 +34,7 @@ export default async function MyStoresPage() {
             {stores.map((item: any) => (
               <article className="card" key={item.org.id}>
                 <span className="tag">{item.role} · {item.org.currency}</span>
-                <h3>{item.org.name}</h3>
+                <h3><Link href={'/my-stores/' + encodeURIComponent(item.org.slug)}>{item.org.name}</Link></h3>
                 <p className="mute small">{item.org.description || 'Add a description to your store.'}</p>
                 <p className="mute small">{item.org.category ? item.org.category[0].toUpperCase() + item.org.category.slice(1) : 'Category not set'}</p>
                 <div className="row" style={{ marginTop: 18 }}>
