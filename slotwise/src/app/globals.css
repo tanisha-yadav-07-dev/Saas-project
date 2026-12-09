@@ -277,3 +277,17 @@ footer{border-top:1px solid var(--line);padding:28px 0 90px;color:var(--mute);fo
 .store-edit-link{display:inline-flex;align-items:center;gap:8px}
 .store-edit-link svg{width:16px;height:16px}
 @media(max-width:560px){.store-detail-head{flex-direction:column}.store-create-form{padding:18px}}
+
+
+/* Mimi tone picker in the profile message composer */
+.polish-controls{align-items:center}
+.polish-menu-wrap{position:relative}
+.polish-menu{position:absolute;left:0;bottom:calc(100% + 9px);z-index:35;width:232px;padding:8px;border:1px solid var(--line);border-radius:15px;background:#fff;box-shadow:0 16px 42px rgba(14,26,61,.16)}
+.polish-menu-title{padding:7px 10px 9px;color:var(--mute);font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.polish-menu-option{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:10px;border:0;border-radius:10px;background:transparent;color:var(--ink);text-align:left;cursor:pointer}
+.polish-menu-option:hover,.polish-menu-option:focus-visible{background:var(--brand-soft);outline:none}
+.polish-menu-option b,.polish-menu-option small{display:block}
+.polish-menu-option b{font-size:13px}
+.polish-menu-option small{margin-top:2px;color:var(--mute);font-size:11px}
+.polish-selected{color:var(--brand);font-weight:800}
+.polish-menu-wrap>button:focus-visible{outline:2px solid var(--brand);outline-offset:3px}
