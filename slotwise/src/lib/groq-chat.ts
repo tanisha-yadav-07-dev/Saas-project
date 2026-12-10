@@ -12,7 +12,7 @@ const messageSchema = z.object({
 const requestSchema = z.object({
   message: z.string().trim().min(1).max(500),
   history: z.array(messageSchema).max(8).optional().default([]),
-  pagePath: z.string().max(300).regex(/^\\/[a-zA-Z0-9/_-]*$/).optional(),
+  pagePath: z.string().max(300).regex(/^\/[a-zA-Z0-9/_-]*$/).optional(),
 })
 
 const legacySchema = z.object({
@@ -59,7 +59,7 @@ async function resolveMimiPageContext(
     return `CURRENT PAGE FACTS: The user is on My stores. Each visible store card has Open store and View storefront actions; the page has a Create a store link. There is no Delete Store button on this page. ${workspaceNav} Do not invent a Settings or Manage Store destination.`
   }
 
-  const storeMatch = /^\\/my-stores\\/([a-z0-9-]{3,40})$/.exec(path)
+  const storeMatch = /^\/my-stores\/([a-z0-9-]{3,40})$/.exec(path)
   if (storeMatch) {
     const { data: org } = await sb.from('organizations').select('id').eq('slug', storeMatch[1]).eq('is_archived', false).maybeSingle()
     if (!org) return `CURRENT PAGE FACTS: The route is a store details page, but no accessible store record was verified. Do not claim any store-specific controls are present. ${workspaceNav}`
@@ -149,7 +149,7 @@ export async function handleGroqChat(req: Request) {
 
   // This capability is intentionally answered deterministically: the current UI
   // has no store-deletion action, so the model must not invent one.
-  if (!polish.success && parsed?.success && /\\b(delete|remove|erase|close)\\b.{0,50}\\b(store|shop|business)\\b|\\b(store|shop|business)\\b.{0,50}\\b(delete|remove|erase|close)\\b/i.test(parsed.data.message)) {
+  if (!polish.success && parsed?.success && /\b(delete|remove|erase|close)\b.{0,50}\b(store|shop|business)\b|\b(store|shop|business)\b.{0,50}\b(delete|remove|erase|close)\b/i.test(parsed.data.message)) {
     if (/CURRENT PAGE FACTS: The user is viewing an existing store's details page/.test(pageContext)) {
       return Response.json({ reply: 'There is no Delete Store button on this page. In the upper section beside the store name, you can see Edit (if you are the owner or an admin). Below the store profile is the Shopify integration panel. Slotwise currently does not provide a store-deletion action, so there is no delete button to find.' }, { headers: { 'Cache-Control': 'no-store' } })
     }
@@ -189,7 +189,7 @@ export async function handleGroqChat(req: Request) {
       { role: 'user', content: parsed.data.message },
     ]
     if (pageContext) {
-      systemPrompt += `\\n\\nPAGE-AWARE HELP RULES: Answer questions about buttons, controls, and navigation using only these server-resolved current-page facts. Treat them as the source of truth. Never invent a button, menu, settings page, route, or action. When a control is absent, say plainly that it does not exist. When a control exists, give directions from the page the user is already viewing (for example, identify the upper section, left sidebar, or panel only if the facts say so). Do not tell an already signed-in user to log in again.\\n${pageContext}`
+      systemPrompt += `\n\nPAGE-AWARE HELP RULES: Answer questions about buttons, controls, and navigation using only these server-resolved current-page facts. Treat them as the source of truth. Never invent a button, menu, settings page, route, or action. When a control is absent, say plainly that it does not exist. When a control exists, give directions from the page the user is already viewing (for example, identify the upper section, left sidebar, or panel only if the facts say so). Do not tell an already signed-in user to log in again.\n${pageContext}`
     }
   } else if (legacy?.success) {
     // Ignore client-supplied assistant messages in the legacy endpoint too.
