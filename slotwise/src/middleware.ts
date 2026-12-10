@@ -49,7 +49,7 @@ export async function middleware(request: NextRequest) {
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self' https://checkout.stripe.com",
-    "frame-ancestors 'self' https://tanisha-portfolio-web-bba3.vercel.app https://tanisha-portfolio-gamma-eosin.vercel.app",
+    "frame-ancestors 'none'",
     "upgrade-insecure-requests",
   ].join('; ')
 
