@@ -353,9 +353,11 @@ export async function createStore(fd: FormData) {
     return back('/dashboard', 'err', 'Add 1–8 valid keywords separated by commas.')
   }
 
-  const { sb, user } = await session()
+  const { user } = await session()
   if (!user) return back('/login?next=%2Fdashboard', 'err', 'Sign in to create a store.')
-  const { data: orgId, error } = await createAdmin().rpc('create_organization_profile', {
+  // The RPC returns both identifiers from the same transaction, avoiding a
+  // second sequential Supabase request after creation.
+  const { data: createdRows, error } = await createAdmin().rpc('create_organization_profile', {
     p_actor: user.id,
     p_name: p.data.name,
     p_description: p.data.description,
@@ -363,18 +365,24 @@ export async function createStore(fd: FormData) {
     p_category: p.data.category,
     p_currency: p.data.currency,
   })
-  if (error || typeof orgId !== 'string' || !uuid.safeParse(orgId).success) {
+  const created = Array.isArray(createdRows) ? createdRows[0] : null
+  if (
+    error ||
+    !created ||
+    typeof created.organization_id !== 'string' ||
+    !uuid.safeParse(created.organization_id).success ||
+    typeof created.store_slug !== 'string' ||
+    !/^[a-z0-9-]{3,40}$/.test(created.store_slug)
+  ) {
     return back('/dashboard', 'err', error ? explain(error) : 'The store could not be created.')
   }
-  const { data: created, error: lookupError } = await sb.from('organizations').select('slug').eq('id', orgId).single()
-  if (lookupError || !created?.slug) return back('/my-stores', 'err', 'Your store was created, but its details could not be opened. Refresh My stores.')
   if (shopifyShop) {
-    // Create the Slotwise organization first; OAuth must bind to its real ID.
-    // The connect route re-checks the authenticated owner/admin membership.
-    const connect = new URLSearchParams({ org: orgId, shop: shopifyShop })
+    // Bind OAuth to the ID returned by the creation transaction. The connect
+    // route independently re-checks the authenticated owner/admin membership.
+    const connect = new URLSearchParams({ org: created.organization_id, shop: shopifyShop })
     redirect(`/api/integrations/shopify/connect?${connect.toString()}`)
   }
-  redirect(`/my-stores/${encodeURIComponent(created.slug)}`)
+  redirect(`/my-stores/${encodeURIComponent(created.store_slug)}`)
 }
 
 export async function updateStoreProfile(fd: FormData) {
