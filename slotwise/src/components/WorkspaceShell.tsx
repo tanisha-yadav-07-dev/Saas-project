@@ -9,6 +9,7 @@ const ITEMS = [
   { label: 'Overview', href: '/dashboard', icon: '⌂' },
   { label: 'Profile & settings', href: '/profile', icon: '◉' },
   { label: 'My stores', href: '/my-stores', icon: '▦' },
+  { label: 'Upgrade', href: '/upgrade', icon: '↗' },
   { label: 'Schedule', href: '/scheduled', icon: '◷' },
   { label: 'Messages', href: '/messages', icon: '✉' },
 ]
