@@ -38,20 +38,33 @@ export default function TurnstileCaptcha({
   const container = useRef<HTMLDivElement>(null)
   const widgetId = useRef<string | null>(null)
   const [scriptReady, setScriptReady] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!siteKey || !scriptReady || !container.current || !window.turnstile || widgetId.current) return
+    if (!siteKey || !scriptReady || widgetId.current) return
+
+    const target = container.current
+    const turnstile = window.turnstile
+
+    // Do not silently leave an empty widget container when the script reports
+    // ready but its public API is unavailable (for example, a blocked script).
+    if (!target || !turnstile) {
+      onToken('')
+      setLoading(false)
+      setError('Cloudflare security verification did not initialize. Check the browser connection and reload.')
+      return
+    }
 
     let active = true
 
     try {
-      widgetId.current = window.turnstile.render(container.current, {
+      widgetId.current = turnstile.render(target, {
         sitekey: siteKey,
         action: 'auth',
         theme: 'auto',
-        // Keep the managed widget visible. Cloudflare decides whether an
-        // interactive checkbox challenge is needed from its risk signals.
+        // Keep the managed widget visible. Invisible widget mode is controlled
+        // in the Cloudflare dashboard and cannot be overridden by this option.
         appearance: 'always',
         execution: 'render',
         retry: 'auto',
@@ -78,8 +91,10 @@ export default function TurnstileCaptcha({
           )
         },
       })
+      setLoading(false)
     } catch {
       onToken('')
+      setLoading(false)
       setError('Security verification could not be initialized. Please reload and try again.')
     }
 
@@ -87,7 +102,7 @@ export default function TurnstileCaptcha({
       active = false
       if (widgetId.current) {
         try {
-          window.turnstile?.remove(widgetId.current)
+          turnstile.remove(widgetId.current)
         } finally {
           widgetId.current = null
         }
@@ -108,10 +123,12 @@ export default function TurnstileCaptcha({
         onReady={() => setScriptReady(true)}
         onError={() => {
           onToken('')
+          setLoading(false)
           setError('Could not load Cloudflare security verification. Check your connection and reload.')
         }}
       />
-      <div ref={container} aria-label="Security verification" />
+      <div ref={container} aria-label="Cloudflare security verification" />
+      {loading && !error && <p className="mute small" role="status">Loading security verification…</p>}
       {error && <p className="flash err" role="alert">{error}</p>}
     </div>
   )
