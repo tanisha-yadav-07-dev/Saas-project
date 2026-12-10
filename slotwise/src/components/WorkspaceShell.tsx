@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { signOut } from '@/app/actions'
@@ -16,6 +16,15 @@ const ITEMS = [
 export default function WorkspaceShell({ children, email }: { children: React.ReactNode; email: string }) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
+
+  useEffect(() => {
+    if (!open) return
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('keydown', closeOnEscape)
+    return () => document.removeEventListener('keydown', closeOnEscape)
+  }, [open])
   const active = (href: string) => href === '/dashboard'
     ? pathname === '/dashboard'
     : pathname === href || pathname.startsWith(href + '/')
@@ -29,7 +38,7 @@ export default function WorkspaceShell({ children, email }: { children: React.Re
         <span className="workspace-mobile-title">Your account</span>
       </div>
       {open && <button className="workspace-scrim" aria-label="Close navigation" onClick={() => setOpen(false)} />}
-      <aside id="workspace-sidebar" className={'workspace-sidebar' + (open ? ' open' : '')}>
+      <aside id="workspace-sidebar" className={'workspace-sidebar' + (open ? ' open' : '')} aria-label="Account navigation panel">
         <Link href="/" className="workspace-brand" onClick={() => setOpen(false)}>slotwise<b>.</b></Link>
         <div className="workspace-label">YOUR ACCOUNT</div>
         <nav className="workspace-nav" aria-label="Account navigation">

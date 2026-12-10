@@ -17,6 +17,8 @@ export default function Mimi({ signedIn, tips }: { signedIn: boolean; tips: bool
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null)
   const [tour, setTour] = useState(false)
   const end = useRef<HTMLDivElement>(null)
+  const closeButton = useRef<HTMLButtonElement>(null)
+  const returnFocus = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
     const openIt = () => setOpen(true)
@@ -31,7 +33,36 @@ export default function Mimi({ signedIn, tips }: { signedIn: boolean; tips: bool
     return () => { window.removeEventListener('mimi:open', openIt); window.removeEventListener('keydown', key) }
   }, [])
 
-  useEffect(() => { document.body.classList.toggle('mimi-open', open) }, [open])
+  useEffect(() => {
+    if (!open) {
+      returnFocus.current?.focus()
+      return
+    }
+
+    returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    closeButton.current?.focus()
+
+    const trapFocus = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return
+      const panel = document.getElementById('mimi-assistant-panel')
+      const focusable = panel?.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), textarea:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])')
+      const items = Array.from(focusable ?? []).filter((item) => item.getClientRects().length > 0)
+      if (!items.length) return
+      const first = items[0]
+      const last = items[items.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+
+    document.addEventListener('keydown', trapFocus)
+    return () => document.removeEventListener('keydown', trapFocus)
+  }, [open])
+
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [msgs, open])
   useEffect(() => {
     if (!tips || store.get() === 'done') return
@@ -64,11 +95,12 @@ export default function Mimi({ signedIn, tips }: { signedIn: boolean; tips: bool
         <span>M</span>Mimi<kbd>M</kbd>
       </button>
 
-      <aside className={`mimi ${open ? 'open' : ''}`} aria-hidden={!open} aria-label="Mimi assistant">
+      {open && <button className="mimi-backdrop" type="button" aria-label="Close Mimi assistant" onClick={() => setOpen(false)} />}
+      <aside id="mimi-assistant-panel" className={`mimi ${open ? 'open' : ''}`} role="dialog" aria-modal="true" aria-hidden={!open} aria-label="Mimi assistant">
         <header>
           <div className="avatar">M</div>
           <div><h3>Mimi</h3><div className="mute small">Your writing assistant</div></div>
-          <button className="x" aria-label="Close sidebar" onClick={() => setOpen(false)}>✕</button>
+          <button ref={closeButton} className="x" aria-label="Close sidebar" onClick={() => setOpen(false)}>✕</button>
         </header>
         <div className="mimi-body">
           {msgs.map((m, i) => (
