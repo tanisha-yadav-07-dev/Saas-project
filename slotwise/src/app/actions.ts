@@ -509,7 +509,7 @@ export async function upgrade(fd: FormData) {
   if (!p.success) return back(dash(fd), 'err', 'Invalid request.')
   const { sb, user } = await session()
   if (!user || !(await hasRole(sb, p.data.org_id, 'owner'))) return back(dash(fd), 'err', 'Only owners manage billing.')
-  const price = p.data.plan === 'pro' ? process.env.STRIPE_PRICE_PRO : process.env.STRIPE_PRICE_ENTERPRISE
+  const price = p.data.plan === 'pro' ? process.env.STRIPE_PRICE_ID_PRO : process.env.STRIPE_PRICE_ID_BUSINESS
   // Keep checkout in test mode until the full billing + webhook configuration is verified.
   if (!price || !process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_') || !process.env.STRIPE_WEBHOOK_SECRET || !process.env.SITE_URL) {
     return back(dash(fd), 'err', 'Test billing is not fully configured yet. Please try again later.')
