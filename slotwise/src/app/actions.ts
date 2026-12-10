@@ -72,6 +72,14 @@ async function changed(q: PromiseLike<{ data: unknown[] | null; error: { code?: 
 // ───────────── auth ─────────────
 const email = z.string().trim().toLowerCase().email().max(254)
 const captchaTokenSchema = z.string().min(1).max(2048)
+// Match the active Supabase Auth password policy before making the network request.
+const signupPassword = z.string()
+  .min(10)
+  .max(72)
+  .regex(/[a-z]/, 'Use at least one lowercase letter.')
+  .regex(/[A-Z]/, 'Use at least one uppercase letter.')
+  .regex(/[0-9]/, 'Use at least one number.')
+  .regex(/[^A-Za-z0-9]/, 'Use at least one special character.')
 
 async function verifyTurnstile(token: string): Promise<boolean> {
   const secret = process.env.TURNSTILE_SECRET_KEY
@@ -204,8 +212,8 @@ export async function signUp(fd: FormData) {
   }
   const next = safeNext(fd.get('next'), '/booking')
   const here = `/login?next=${encodeURIComponent(next)}`
-  const p = z.object({ email, password: z.string().min(10).max(72), captchaToken: captchaTokenSchema }).safeParse(Object.fromEntries(fd))
-  if (!p.success) return back(here, 'err', 'Complete the security check and use a valid email and password of at least 10 characters.')
+  const p = z.object({ email, password: signupPassword, captchaToken: captchaTokenSchema }).safeParse(Object.fromEntries(fd))
+  if (!p.success) return back(here, 'err', 'Use a valid email, complete the security check, and choose a password with at least 10 characters including lowercase, uppercase, a number and a special character.')
   const sb = await createClient()
   const { data, error } = await sb.auth.signUp({
     email: p.data.email,
