@@ -6,6 +6,7 @@ import { createAdmin, createClient } from '@/lib/server'
 import { money, PLANS } from '@/lib/util'
 import * as A from '../actions'
 import WorkspaceShell from '@/components/WorkspaceShell'
+import SubmitButton from '@/components/SubmitButton'
 
 type SB = Awaited<ReturnType<typeof createClient>>
 const tone = (s: string) => (['paid', 'fulfilled', 'confirmed', 'active'].includes(s) ? 'ok' : ['canceled', 'refunded', 'past_due'].includes(s) ? 'bad' : 'warn')
@@ -83,7 +84,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                 <small className="mute">Leave this blank to connect Shopify later from your store dashboard.</small>
               </section>
               <p className="mute small">Your Slotwise store URL is generated automatically.</p>
-              <button className="btn red" type="submit">Create store</button>
+              <SubmitButton className="btn red" pendingLabel="Creating store…">Create store</SubmitButton>
             </form>
           </div>
         </main>
