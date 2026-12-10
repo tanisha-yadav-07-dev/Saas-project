@@ -71,6 +71,7 @@ export default async function UpgradePage() {
                     <form action={A.upgrade}>
                       <input type="hidden" name="org_id" value={org.id} />
                       <input type="hidden" name="slug" value={org.slug} />
+                      <input type="hidden" name="return_to" value="/upgrade" />
                       <input type="hidden" name="plan" value="pro" />
                       <SubmitButton className="btn red" pendingLabel="Opening Stripe…" disabled={!proCheckoutReady}>Pay for Pro</SubmitButton>
                       {!proCheckoutReady && <p className="mute small">Pro checkout is not configured in this environment yet.</p>}
@@ -82,6 +83,7 @@ export default async function UpgradePage() {
                     <form action={A.upgrade}>
                       <input type="hidden" name="org_id" value={org.id} />
                       <input type="hidden" name="slug" value={org.slug} />
+                      <input type="hidden" name="return_to" value="/upgrade" />
                       <input type="hidden" name="plan" value="enterprise" />
                       <SubmitButton className="btn blue" pendingLabel="Opening Stripe…" disabled={!businessCheckoutReady}>Pay for Business</SubmitButton>
                       {!businessCheckoutReady && <p className="mute small">Business checkout is not configured in this environment yet.</p>}
