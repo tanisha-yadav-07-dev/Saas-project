@@ -74,6 +74,8 @@ const email = z.string().trim().toLowerCase().email().max(254)
 const captchaTokenSchema = z.string().min(1).max(2048)
 
 async function verifyTurnstile(token: string): Promise<boolean> {
+  // A single provider is used throughout: email auth forwards this token to
+  // Supabase Auth; Google OAuth verifies the same token here before PKCE exchange.
   const secret = process.env.TURNSTILE_SECRET_KEY
   if (!secret || token.length > 2048) return false
 
@@ -242,6 +244,7 @@ export async function buyMockProduct(fd: FormData) {
   // Never create a sample-store Checkout Session using a live-mode secret.
   if (process.env.STRIPE_MOCK_CHECKOUT_ENABLED !== 'true' ||
       !process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_') ||
+      !process.env.STRIPE_WEBHOOK_SECRET?.startsWith('whsec_') ||
       !process.env.SITE_URL) {
     return back(here, 'err', 'Demo checkout is not configured. Add the Slotwise Stripe test key and enable mock checkout.')
   }
@@ -281,6 +284,11 @@ export async function buy(fd: FormData) {
   const here = `/store/${slugOf(fd)}`
   const p = z.object({ org_id: uuid, product: uuid, qty: z.coerce.number().int().min(1).max(20) }).safeParse(Object.fromEntries(fd))
   if (!p.success) return back(here, 'err', 'Invalid request.')
+  if (!process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_') ||
+      !process.env.STRIPE_WEBHOOK_SECRET?.startsWith('whsec_') ||
+      !process.env.SITE_URL) {
+    return back(here, 'err', 'Test checkout is not configured. Please try again later.')
+  }
   const { sb, user } = await session()
   if (!user) return back(`/login?next=${encodeURIComponent(here)}`, 'err', 'Sign in to check out.')
 
@@ -509,9 +517,12 @@ export async function upgrade(fd: FormData) {
   if (!p.success) return back(dash(fd), 'err', 'Invalid request.')
   const { sb, user } = await session()
   if (!user || !(await hasRole(sb, p.data.org_id, 'owner'))) return back(dash(fd), 'err', 'Only owners manage billing.')
-  const price = p.data.plan === 'pro' ? process.env.STRIPE_PRICE_PRO : process.env.STRIPE_PRICE_ENTERPRISE
-  // Keep checkout in test mode until the full billing + webhook configuration is verified.
-  if (!price || !process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_') || !process.env.STRIPE_WEBHOOK_SECRET || !process.env.SITE_URL) {
+  const price = p.data.plan === 'pro' ? process.env.STRIPE_PRICE_ID_PRO : process.env.STRIPE_PRICE_ID_BUSINESS
+  // Keep every billing path in Stripe Test Mode until explicitly reviewed for live launch.
+  if (!price || !/^price_[A-Za-z0-9]+$/.test(price) ||
+      !process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_') ||
+      !process.env.STRIPE_WEBHOOK_SECRET?.startsWith('whsec_') ||
+      !process.env.SITE_URL) {
     return back(dash(fd), 'err', 'Test billing is not fully configured yet. Please try again later.')
   }
 
