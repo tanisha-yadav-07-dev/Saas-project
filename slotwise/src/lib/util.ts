@@ -16,5 +16,5 @@ export const safeNext = (v: unknown, fallback = '/dashboard') =>
 export const PLANS = {
   starter: { label: 'Starter', limits: ['20 products', '50 bookings / month', 'Community support'] },
   pro: { label: 'Pro', limits: ['500 products', '1,000 bookings / month', 'Revenue analytics'] },
-  enterprise: { label: 'Enterprise', limits: ['Unlimited products', 'Unlimited bookings', 'Priority support'] },
+  enterprise: { label: 'Business', limits: ['Unlimited products', 'Unlimited bookings', 'Priority support'] },
 } as const
