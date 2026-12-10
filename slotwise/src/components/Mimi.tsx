@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { usePathname } from 'next/navigation'
 
 type Msg = { role: 'user' | 'assistant'; content: string }
 const GREETING: Msg = { role: 'assistant', content: 'Hi, I am Mimi. Paste a draft and I will make it sound professional, or ask me how slotwise works.' }
@@ -10,6 +11,7 @@ const store = {
 }
 
 export default function Mimi({ signedIn, tips }: { signedIn: boolean; tips: boolean }) {
+  const pathname = usePathname()
   const [open, setOpen] = useState(false)
   const [msgs, setMsgs] = useState<Msg[]>([GREETING])
   const [text, setText] = useState('')
@@ -83,7 +85,7 @@ export default function Mimi({ signedIn, tips }: { signedIn: boolean; tips: bool
     const next = [...msgs, { role: 'user' as const, content }]
     setMsgs(next); setText(''); setBusy(true)
     const history = next.slice(1, -1).slice(-7)
-    const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: content, history }) }).catch(() => null)
+    const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: content, history, pagePath: pathname || '/' }) }).catch(() => null)
     const j = await r?.json().catch(() => ({}))
     setMsgs((m) => [...m, { role: 'assistant', content: r?.ok && j.reply ? j.reply : j?.error ?? 'Mimi is unavailable right now.' }])
     setBusy(false)
