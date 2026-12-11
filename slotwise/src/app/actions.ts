@@ -342,12 +342,8 @@ function parseStoreKeywords(value: string) {
 }
 
 export async function createStore(fd: FormData) {
-  const shopifyShop = String(fd.get('shopify_shop') ?? '').trim().toLowerCase()
   const p = storeProfileInput.safeParse(Object.fromEntries(fd))
   if (!p.success) return back('/dashboard', 'err', 'Enter a store name, a description (10–500 characters), valid keywords and a category.')
-  if (shopifyShop && !/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(shopifyShop)) {
-    return back('/dashboard', 'err', 'Enter a valid Shopify myshopify.com store domain, or leave it blank.')
-  }
   const keywords = parseStoreKeywords(p.data.keywords)
   if (!keywords.length || keywords.length !== p.data.keywords.split(',').filter((tag) => tag.trim()).length) {
     return back('/dashboard', 'err', 'Add 1–8 valid keywords separated by commas.')
@@ -375,12 +371,6 @@ export async function createStore(fd: FormData) {
     !/^[a-z0-9-]{3,40}$/.test(created.store_slug)
   ) {
     return back('/dashboard', 'err', error ? explain(error) : 'The store could not be created.')
-  }
-  if (shopifyShop) {
-    // Bind OAuth to the ID returned by the creation transaction. The connect
-    // route independently re-checks the authenticated owner/admin membership.
-    const connect = new URLSearchParams({ org: created.organization_id, shop: shopifyShop })
-    redirect(`/api/integrations/shopify/connect?${connect.toString()}`)
   }
   redirect(`/my-stores/${encodeURIComponent(created.store_slug)}`)
 }
