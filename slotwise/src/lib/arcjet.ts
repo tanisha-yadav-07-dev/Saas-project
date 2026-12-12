@@ -3,7 +3,7 @@ import 'server-only'
 import arcjet, { detectBot, fixedWindow, request, shield } from '@arcjet/next'
 import { NextResponse } from 'next/server'
 
-type ProtectionProfile = 'auth' | 'chat' | 'oauth' | 'export' | 'webhook'
+type ProtectionProfile = 'auth' | 'billing' | 'chat' | 'oauth' | 'export' | 'webhook'
 
 const key = process.env.ARCJET_KEY
 
@@ -22,6 +22,9 @@ const clients = base
       auth: base
         .withRule(detectBot({ mode: 'LIVE', allow: [] }))
         .withRule(fixedWindow({ mode: 'LIVE', window: '1m', max: 10 })),
+      billing: base
+        .withRule(detectBot({ mode: 'LIVE', allow: [] }))
+        .withRule(fixedWindow({ mode: 'LIVE', window: '1m', max: 5 })),
       chat: base
         .withRule(detectBot({ mode: 'LIVE', allow: [] }))
         .withRule(fixedWindow({ mode: 'LIVE', window: '1m', max: 20 })),
@@ -78,7 +81,7 @@ export async function protectApiRequest(req: Request, profile: ProtectionProfile
   return unavailable()
 }
 
-export async function protectServerAction(profile: 'auth') {
+export async function protectServerAction(profile: 'auth' | 'billing') {
   if (!clients) return 'unavailable' as const
   try {
     const req = await request()
