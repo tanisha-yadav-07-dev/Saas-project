@@ -187,7 +187,17 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
               </div>
               <div className="panel" id="billing"><h3>Billing</h3>
                 <p className="mute small">Plan changes are applied only by the verified Stripe webhook, never by this page.</p>
-                <div className="row">{(['pro', 'enterprise'] as const).map((p) => <form key={p} action={A.upgrade}>{hid}<input type="hidden" name="plan" value={p} /><button className="btn sm red">Pay for {PLANS[p].label}</button></form>)}</div>
+                <div className="row">
+                  {(['pro', 'enterprise'] as const).map((p) => {
+                    const configured = Boolean(
+                      process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_') &&
+                      process.env.STRIPE_WEBHOOK_SECRET &&
+                      process.env.SITE_URL &&
+                      (p === 'pro' ? process.env.STRIPE_PRICE_ID_PRO : process.env.STRIPE_PRICE_ID_BUSINESS)
+                    )
+                    return <form key={p} action={A.upgrade}>{hid}<input type="hidden" name="plan" value={p} /><SubmitButton className="btn sm red" pendingLabel="Opening Stripe…" disabled={!configured}>Pay for {PLANS[p].label}</SubmitButton></form>
+                  })}
+                </div>
               </div>
             </>
           )}

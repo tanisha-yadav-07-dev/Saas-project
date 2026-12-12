@@ -72,10 +72,10 @@ async function resolveMimiPageContext(
   }
 
   if (path === '/upgrade') {
-    return `CURRENT PAGE FACTS: The Upgrade page lists stores owned by the signed-in user. Each owned store offers Stripe checkout buttons for Pro and Enterprise. Checkout runs in Stripe test mode; subscription state changes only after the verified Stripe webhook. If no owned store is listed, the page directs the user to create a store first. ${workspaceNav}`
+    return `CURRENT PAGE FACTS: The Upgrade page lists stores owned by the signed-in user. Each owned store offers Stripe checkout buttons for Pro and Business. Checkout runs in Stripe test mode; subscription state changes only after the verified Stripe webhook. If no owned store is listed, the page directs the user to create a store first. ${workspaceNav}`
   }
   if (path === '/dashboard') {
-    return `CURRENT PAGE FACTS: The user is on the account/store dashboard. The account sidebar has an Upgrade item that opens /upgrade. For an owner, the dashboard also has a Billing panel with Pay for Pro and Pay for Enterprise buttons. The current dashboard does not render a Delete Store control. ${workspaceNav}`
+    return `CURRENT PAGE FACTS: The user is on the account/store dashboard. The account sidebar has an Upgrade item that opens /upgrade. For an owner, the dashboard also has a Billing panel with Pay for Pro and Pay for Business buttons. The current dashboard does not render a Delete Store control. ${workspaceNav}`
   }
   if (path === '/profile') return `CURRENT PAGE FACTS: The user is on Profile & settings. Do not claim store-management controls are on this page. ${workspaceNav}`
   if (path === '/scheduled') return `CURRENT PAGE FACTS: The user is on Schedule. Do not claim store-management controls are on this page. ${workspaceNav}`

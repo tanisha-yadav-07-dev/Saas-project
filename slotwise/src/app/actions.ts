@@ -495,14 +495,18 @@ export async function setMember(fd: FormData) {
 }
 
 export async function upgrade(fd: FormData) {
-  const p = z.object({ org_id: uuid, plan: z.enum(['pro', 'enterprise']) }).safeParse(Object.fromEntries(fd))
+  const p = z.object({ org_id: uuid, plan: z.enum(['pro', 'enterprise']), return_to: z.enum(['/dashboard', '/upgrade']).optional() }).safeParse(Object.fromEntries(fd))
+  if ((await protectServerAction('billing')) !== 'allowed') {
+    return back('/upgrade', 'err', 'Billing is temporarily unavailable or this request was blocked. Please try again later.')
+  }
   if (!p.success) return back(dash(fd), 'err', 'Invalid request.')
+  const returnPath = p.data.return_to ?? dash(fd)
   const { sb, user } = await session()
-  if (!user || !(await hasRole(sb, p.data.org_id, 'owner'))) return back(dash(fd), 'err', 'Only owners manage billing.')
-  const price = p.data.plan === 'pro' ? process.env.STRIPE_PRICE_PRO : process.env.STRIPE_PRICE_ENTERPRISE
+  if (!user || !(await hasRole(sb, p.data.org_id, 'owner'))) return back(returnPath, 'err', 'Only owners manage billing.')
+  const price = p.data.plan === 'pro' ? process.env.STRIPE_PRICE_ID_PRO : process.env.STRIPE_PRICE_ID_BUSINESS
   // Keep checkout in test mode until the full billing + webhook configuration is verified.
   if (!price || !process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_') || !process.env.STRIPE_WEBHOOK_SECRET || !process.env.SITE_URL) {
-    return back(dash(fd), 'err', 'Test billing is not fully configured yet. Please try again later.')
+    return back(returnPath, 'err', 'Test billing is not fully configured yet. Please try again later.')
   }
 
   let checkoutUrl: string | null = null
@@ -514,13 +518,13 @@ export async function upgrade(fd: FormData) {
       customer: sub?.stripe_customer_id ?? undefined,
       customer_email: sub?.stripe_customer_id ? undefined : user.email,
       subscription_data: { metadata: { org_id: p.data.org_id } }, // the webhook finds the store through this
-      success_url: `${SITE()}${dash(fd)}`,
-      cancel_url: `${SITE()}${dash(fd)}`,
+      success_url: `${SITE()}${returnPath}`,
+      cancel_url: `${SITE()}${returnPath}`,
     })
     checkoutUrl = checkout.url
   } catch {
-    return back(dash(fd), 'err', 'Secure checkout could not be started. Please try again later.')
+    return back(returnPath, 'err', 'Secure checkout could not be started. Please try again later.')
   }
-  if (!checkoutUrl) return back(dash(fd), 'err', 'Secure checkout could not be started. Please try again later.')
+  if (!checkoutUrl) return back(returnPath, 'err', 'Secure checkout could not be started. Please try again later.')
   redirect(checkoutUrl)
 }
