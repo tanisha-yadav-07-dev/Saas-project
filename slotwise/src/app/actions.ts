@@ -506,6 +506,9 @@ export async function setMember(fd: FormData) {
 
 export async function upgrade(fd: FormData) {
   const p = z.object({ org_id: uuid, plan: z.enum(['pro', 'enterprise']), return_to: z.enum(['/dashboard', '/upgrade']).optional() }).safeParse(Object.fromEntries(fd))
+  if ((await protectServerAction('billing')) !== 'allowed') {
+    return back('/upgrade', 'err', 'Billing is temporarily unavailable or this request was blocked. Please try again later.')
+  }
   if (!p.success) return back(dash(fd), 'err', 'Invalid request.')
   const returnPath = p.data.return_to ?? dash(fd)
   const { sb, user } = await session()
