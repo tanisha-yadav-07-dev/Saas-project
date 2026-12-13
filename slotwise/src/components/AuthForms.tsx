@@ -113,7 +113,7 @@ export default function AuthForms({
         </label>
         {signup && (
           <p className="mute small" style={{ marginTop: -8, fontSize: 12, lineHeight: 1.5 }}>
-            Password must contain 10–72 characters, at least one uppercase letter, one lowercase letter, one number, and one special character (such as ! @ # $ % &amp; *).
+            Use at least one lowercase letter, one uppercase letter, one number, and one special symbol.
           </p>
         )}
         {signup && passwordWarning && (
