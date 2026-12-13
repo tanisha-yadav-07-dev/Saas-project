@@ -170,7 +170,7 @@ export async function signUp(fd: FormData) {
     return back(here, 'err', 'Authentication is temporarily unavailable or this request was blocked. Please try again later.')
   }
   const p = z.object({ email, password: z.string().min(10).max(72).refine((value) => /[a-z]/.test(value) && /[A-Z]/.test(value) && /[0-9]/.test(value) && hasSupabasePasswordSpecial(value)), captchaToken: captchaTokenSchema }).safeParse(Object.fromEntries(fd))
-  if (!p.success) return back(here, 'err', 'Complete the security check. Passwords must be 10–72 characters and include lowercase, uppercase, a number and a symbol.')
+  if (!p.success) return back(here, 'err', 'Complete the security check. Password must contain 10–72 characters, at least one uppercase letter, one lowercase letter, one number and one supported special character.')
   const sb = await createClient()
   const { data, error } = await sb.auth.signUp({
     email: p.data.email,
@@ -184,7 +184,7 @@ export async function signUp(fd: FormData) {
     // Keep account-existence details private while giving actionable guidance for
     // the known Supabase CAPTCHA and password-policy failures.
     if (error.code === 'weak_password') {
-      return back(here, 'err', 'Use 10–72 characters with lowercase, uppercase, a number and a symbol.')
+      return back(here, 'err', 'Password must contain 10–72 characters, at least one uppercase letter, one lowercase letter, one number and one supported special character.')
     }
     if (error.code === 'captcha_failed') {
       return back(here, 'err', 'Your security check expired or was already used. Complete the check again and submit once.')
