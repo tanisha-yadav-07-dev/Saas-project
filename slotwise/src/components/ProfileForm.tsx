@@ -1,6 +1,7 @@
 'use client'
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { saveMemberProfile } from '@/app/profile-actions'
 
@@ -34,7 +35,7 @@ export default function ProfileForm({
   const queryClient = useQueryClient()
   const profileKey = ['member-profile', userId] as const
 
-  useQuery({
+  const { data: cachedProfile } = useQuery({
     queryKey: profileKey,
     queryFn: async () => initialProfile,
     initialData: initialProfile,
@@ -66,10 +67,9 @@ export default function ProfileForm({
     onSuccess: () => {
       router.refresh()
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: profileKey }),
   })
 
-  function submit(event: React.FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     saveMutation.mutate(new FormData(event.currentTarget))
   }
@@ -102,6 +102,8 @@ export default function ProfileForm({
           </label>
         </div>
       </div>
+
+      <p className="mute small" aria-live="polite">Preview: {cachedProfile.full_name || 'Your name'}{cachedProfile.persona ? ` · ${PERSONAS.find((item) => item.value === cachedProfile.persona)?.label ?? 'Professional'}` : ''}</p>
 
       <div>
         <h3>Resume</h3>
