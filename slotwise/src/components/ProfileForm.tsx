@@ -1,7 +1,7 @@
 'use client'
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { FormEvent } from 'react'
+import { useOptimistic, useState, useTransition, type FormEvent } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
 import { saveMemberProfile } from '@/app/profile-actions'
 
@@ -34,44 +34,54 @@ export default function ProfileForm({
   const router = useRouter()
   const queryClient = useQueryClient()
   const profileKey = ['member-profile', userId] as const
-
   const { data: cachedProfile } = useQuery({
     queryKey: profileKey,
     queryFn: async () => initialProfile,
     initialData: initialProfile,
     staleTime: Infinity,
   })
-
-  const saveMutation = useMutation({
-    mutationFn: async (formData: FormData) => {
-      const result = await saveMemberProfile(formData)
-      if (!result.ok) throw new Error(result.error)
-      return result
-    },
-    onMutate: async (formData) => {
-      await queryClient.cancelQueries({ queryKey: profileKey })
-      const previous = queryClient.getQueryData<ProfileCache>(profileKey)
-      queryClient.setQueryData<ProfileCache>(profileKey, (current) => ({
-        ...(current ?? initialProfile),
-        full_name: String(formData.get('name') ?? ''),
-        persona: String(formData.get('persona') ?? ''),
-        work_start: String(formData.get('start') ?? '') || null,
-        work_end: String(formData.get('end') ?? '') || null,
-        work_tz: String(formData.get('start') ?? '') ? String(formData.get('tz') ?? '') : null,
-      }))
-      return { previous }
-    },
-    onError: (_error, _formData, context) => {
-      if (context?.previous) queryClient.setQueryData(profileKey, context.previous)
-    },
-    onSuccess: () => {
-      router.refresh()
-    },
-  })
+  const [optimisticProfile, applyOptimistic] = useOptimistic(
+    cachedProfile,
+    (current, update: Partial<ProfileCache>) => ({ ...current, ...update }),
+  )
+  const [pending, startTransition] = useTransition()
+  const [saveError, setSaveError] = useState('')
+  const [saved, setSaved] = useState(false)
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    saveMutation.mutate(new FormData(event.currentTarget))
+    const formData = new FormData(event.currentTarget)
+    const start = String(formData.get('start') ?? '')
+    const file = formData.get('resume')
+    const patch: Partial<ProfileCache> = {
+      full_name: String(formData.get('name') ?? ''),
+      persona: String(formData.get('persona') ?? ''),
+      work_start: start || null,
+      work_end: String(formData.get('end') ?? '') || null,
+      work_tz: start ? String(formData.get('tz') ?? '') : null,
+    }
+    if (file instanceof File && file.size > 0) {
+      patch.resume_path = `${userId}/resume`
+      patch.resume_name = file.name.replace(/[^\\w .-]/g, '_').slice(0, 120) || 'resume'
+    }
+
+    startTransition(async () => {
+      const previous = queryClient.getQueryData<ProfileCache>(profileKey) ?? initialProfile
+      applyOptimistic(patch)
+      queryClient.setQueryData<ProfileCache>(profileKey, { ...previous, ...patch })
+      setSaveError('')
+      setSaved(false)
+
+      const result = await saveMemberProfile(formData)
+      if (!result.ok) {
+        queryClient.setQueryData(profileKey, previous)
+        setSaveError(result.error)
+        return
+      }
+
+      setSaved(true)
+      router.refresh()
+    })
   }
 
   return (
@@ -103,7 +113,7 @@ export default function ProfileForm({
         </div>
       </div>
 
-      <p className="mute small" aria-live="polite">Preview: {cachedProfile.full_name || 'Your name'}{cachedProfile.persona ? ` · ${PERSONAS.find((item) => item.value === cachedProfile.persona)?.label ?? 'Professional'}` : ''}</p>
+      <p className="mute small" aria-live="polite">Preview: {optimisticProfile.full_name || 'Your name'}{optimisticProfile.persona ? ` · ${PERSONAS.find((item) => item.value === optimisticProfile.persona)?.label ?? 'Professional'}` : ''}</p>
 
       <div>
         <h3>Resume</h3>
@@ -120,12 +130,12 @@ export default function ProfileForm({
       </div>
 
       <div className="row">
-        <button className="btn blue" type="submit" disabled={saveMutation.isPending}>
-          {saveMutation.isPending ? 'Saving…' : 'Save profile'}
+        <button className="btn blue" type="submit" disabled={pending}>
+          {pending ? 'Saving…' : 'Save profile'}
         </button>
         <a className="btn ghost" href="/booking">Back to exploring</a>
-        <span className="mute small" role={saveMutation.isError ? 'alert' : 'status'} aria-live="polite">
-          {saveMutation.isPending ? 'Your changes are shown immediately while they sync.' : saveMutation.isSuccess ? 'Profile saved.' : saveMutation.error instanceof Error ? saveMutation.error.message : ''}
+        <span className="mute small" role={saveError ? 'alert' : 'status'} aria-live="polite">
+          {pending ? 'Changes are previewed immediately while they sync.' : saveError || (saved ? 'Profile saved.' : '')}
         </span>
       </div>
     </form>
