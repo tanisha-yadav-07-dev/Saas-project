@@ -64,8 +64,11 @@ export default function TurnstileCaptcha({
         },
         'expired-callback': () => {
           if (!active) return
+          // Turnstile is configured to refresh expired tokens automatically.
+          // Invalidate the old token immediately, but do not leave a stale
+          // expiration error visible while the managed widget refreshes.
           onToken('')
-          setError('Security verification expired. Please complete the check again.')
+          setError(null)
         },
         'error-callback': (errorCode) => {
           if (!active) return
