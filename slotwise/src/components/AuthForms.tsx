@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useState, type CSSProperties, type ReactNode, type FormEvent } from 'react'
 import { useFormStatus } from 'react-dom'
 import { googleSignIn, signIn, signUp } from '@/app/actions'
 import TurnstileCaptcha from '@/components/TurnstileCaptcha'
@@ -39,6 +39,7 @@ export default function AuthForms({
 }) {
   const [captchaToken, setCaptchaToken] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [passwordWarning, setPasswordWarning] = useState(false)
   const onToken = useCallback((token: string) => setCaptchaToken(token), [])
   const authBlocked = !siteKey || !captchaToken
 
@@ -64,13 +65,36 @@ export default function AuthForms({
 
       <div className="mute small" style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '4px 0' }}><span style={{ height: 1, background: 'var(--line)', flex: 1 }} /><span>or continue with email</span><span style={{ height: 1, background: 'var(--line)', flex: 1 }} /></div>
 
-      <form action={signup ? signUp : signIn} className="stack">
+      <form
+        action={signup ? signUp : signIn}
+        className="stack"
+        onSubmit={(event: FormEvent<HTMLFormElement>) => {
+          if (!signup) return
+          const form = event.currentTarget
+          const password = String(new FormData(form).get('password') ?? '')
+          const specialCharacters = "!@#$%^&*()_+-=[]{};':\"\\|<>?,./`~"
+          const valid =
+            password.length >= 10 &&
+            password.length <= 72 &&
+            /[a-z]/.test(password) &&
+            /[A-Z]/.test(password) &&
+            /[0-9]/.test(password) &&
+            [...specialCharacters].some((character) => password.includes(character))
+          if (!valid) {
+            event.preventDefault()
+            setPasswordWarning(true)
+            form.querySelector<HTMLInputElement>('input[name="password"]')?.focus()
+          } else {
+            setPasswordWarning(false)
+          }
+        }}
+      >
         <input type="hidden" name="next" value={next} />
         <input type="hidden" name="captchaToken" value={captchaToken} />
         <label className="field">Email<input name="email" type="email" placeholder="you@example.com" autoComplete="email" autoFocus required /></label>
         <label className="field">Password
           <span className="password-control">
-            <input name="password" type={showPassword ? 'text' : 'password'} placeholder={signup ? '10+ chars, upper/lower, number, symbol' : 'Your password'} minLength={signup ? 10 : 1} maxLength={72} pattern={signup ? '(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{10,72}' : undefined} title={signup ? 'Use 10–72 characters with lowercase, uppercase, a number and a symbol.' : undefined} autoComplete={signup ? 'new-password' : 'current-password'} required />
+            <input name="password" type={showPassword ? 'text' : 'password'} placeholder={signup ? '10+ chars, upper/lower, number, symbol' : 'Your password'} minLength={signup ? 10 : 1} maxLength={72} onChange={() => setPasswordWarning(false)} autoComplete={signup ? 'new-password' : 'current-password'} required />
             <button
               type="button"
               className="password-visibility"
@@ -87,6 +111,18 @@ export default function AuthForms({
             </button>
           </span>
         </label>
+        {signup && passwordWarning && (
+          <div className="flash err" role="alert" aria-live="assertive">
+            <strong>Password does not meet the requirements.</strong>
+            <span>Use 10–72 characters and include all four:</span>
+            <ul style={{ margin: '6px 0 0', paddingLeft: 20 }}>
+              <li>At least one lowercase letter (a–z)</li>
+              <li>At least one uppercase letter (A–Z)</li>
+              <li>At least one number (0–9)</li>
+              <li>At least one supported symbol, such as ! @ # $ % &amp; *</li>
+            </ul>
+          </div>
+        )}
         <PendingSubmitButton className="btn blue" style={{ marginTop: 6 }} disabled={authBlocked}>{signup ? 'Create account' : 'Log in'}</PendingSubmitButton>
       </form>
     </div>
