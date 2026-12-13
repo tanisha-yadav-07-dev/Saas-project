@@ -72,15 +72,19 @@ export default function ProfileForm({
       setSaveError('')
       setSaved(false)
 
-      const result = await saveMemberProfile(formData)
-      if (!result.ok) {
+      try {
+        const result = await saveMemberProfile(formData)
+        if (!result.ok) {
+          queryClient.setQueryData(profileKey, previous)
+          setSaveError(result.error)
+          return
+        }
+        setSaved(true)
+        router.refresh()
+      } catch {
         queryClient.setQueryData(profileKey, previous)
-        setSaveError(result.error)
-        return
+        setSaveError('Could not save your profile. Check your connection and try again.')
       }
-
-      setSaved(true)
-      router.refresh()
     })
   }
 
