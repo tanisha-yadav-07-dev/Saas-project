@@ -111,10 +111,15 @@ export default function AuthForms({
             </button>
           </span>
         </label>
+        {signup && (
+          <p className="mute small" style={{ marginTop: -8, fontSize: 12, lineHeight: 1.5 }}>
+            Password must contain 10–72 characters, at least one uppercase letter, one lowercase letter, one number, and one special character (such as ! @ # $ % &amp; *).
+          </p>
+        )}
         {signup && passwordWarning && (
           <div className="flash err" role="alert" aria-live="assertive">
-            <strong>Password does not meet the requirements.</strong>
-            <span>Use 10–72 characters and include all four:</span>
+            <strong>Password must contain all the required character types.</strong>
+            <span>Please include:</span>
             <ul style={{ margin: '6px 0 0', paddingLeft: 20 }}>
               <li>At least one lowercase letter (a–z)</li>
               <li>At least one uppercase letter (A–Z)</li>
