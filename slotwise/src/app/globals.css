@@ -292,3 +292,11 @@ footer{border-top:1px solid var(--line);padding:28px 0 90px;color:var(--mute);fo
 .polish-menu-option small{margin-top:2px;color:var(--mute);font-size:11px}
 .polish-selected{color:var(--brand);font-weight:800}
 .polish-menu-wrap>button:focus-visible{outline:2px solid var(--brand);outline-offset:3px}
+
+/* Compact accessible password visibility control on sign-in and sign-up. */
+.password-control{position:relative;display:block;width:100%}
+.password-control>input{padding-right:48px}
+.password-visibility{position:absolute;top:50%;right:10px;transform:translateY(-50%);display:grid;place-items:center;width:32px;height:32px;padding:6px;border:0;border-radius:9px;background:transparent;color:var(--mute);cursor:pointer}
+.password-visibility:hover{background:var(--soft);color:var(--brand)}
+.password-visibility:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.password-visibility svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
