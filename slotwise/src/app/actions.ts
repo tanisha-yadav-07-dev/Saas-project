@@ -158,11 +158,13 @@ export async function signIn(fd: FormData) {
 }
 
 export async function signUp(fd: FormData) {
-  if ((await protectServerAction('auth')) !== 'allowed') {
-    return back('/login', 'err', 'Authentication is temporarily unavailable or this request was blocked. Please try again later.')
-  }
   const next = safeNext(fd.get('next'), '/booking')
-  const here = `/login?next=${encodeURIComponent(next)}`
+  // Every sign-up outcome must preserve the user's selected mode. Never
+  // silently fall back to the default login view after a registration POST.
+  const here = `/login?mode=signup&next=${encodeURIComponent(next)}`
+  if ((await protectServerAction('auth')) !== 'allowed') {
+    return back(here, 'err', 'Authentication is temporarily unavailable or this request was blocked. Please try again later.')
+  }
   const p = z.object({ email, password: z.string().min(10).max(72), captchaToken: captchaTokenSchema }).safeParse(Object.fromEntries(fd))
   if (!p.success) return back(here, 'err', 'Complete the security check and use a valid email and password of at least 10 characters.')
   const sb = await createClient()
