@@ -6,13 +6,6 @@ import WorkspaceShell from '@/components/WorkspaceShell'
 
 export const metadata = { title: 'My profile · slotwise.' }
 
-const PERSONAS = [
-  { value: 'doctor', label: 'Doctor' },
-  { value: 'consultant', label: 'Consultant' },
-  { value: 'fitness_coach', label: 'Fitness coach' },
-  { value: 'other_coach', label: 'Other coach' },
-]
-
 export default async function ProfilePage() {
   const sb = await createClient()
   const { data: { user } } = await sb.auth.getUser()
@@ -54,7 +47,7 @@ export default async function ProfilePage() {
           resume_name: profile?.resume_name ?? null,
         }}
         signedResumeUrl={signedResume?.signedUrl ?? null}
-      />/form>
+      />
     </main>
     </WorkspaceShell>
   )
