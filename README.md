@@ -1,75 +1,88 @@
-# Slotwise — Security-First Multi-Tenant SaaS Platform
+# Slotwise — Security-First Multi-Tenant SaaS
 
-**A full-stack booking and storefront platform engineered around tenant isolation, server-side authorization, and database-enforced integrity.**
+**A full-stack booking and storefront platform with PostgreSQL-enforced tenant boundaries and layered request protection.**
 
 <img width="1415" height="762" alt="image" src="https://github.com/user-attachments/assets/9c18ccd9-77c8-427d-b4ce-176498fa0856" />
 
-Slotwise combines appointment scheduling, multi-tenant store management, subscriptions, and member experiences in a Next.js application. Its security model places critical data boundaries and business invariants in PostgreSQL, with server-side validation and authorization at the application layer.
+Slotwise is a multi-tenant SaaS application for storefronts, services, bookings, subscriptions, and member profiles. Security controls are implemented across the database, server actions, authentication flow, and request-protection layer.
 
 ## Security Architecture
 
-### Strict Tenant Isolation — PostgreSQL Row-Level Security (RLS)
+### Arcjet — Edge Request & Abuse Protection
 
-Tenant boundaries are enforced at the database layer, not merely by hiding records in the interface. Organization membership and role-aware policies scope access to tenant-owned records. Member-side data policies bind profile, saved-profile, message, schedule, and usage records to the authenticated user.
+Arcjet is a first-class part of Slotwise's server-side security layer, configured in `slotwise/src/lib/arcjet.ts`.
 
-### Zero-Trust Request Handling
+- **Shield (LIVE):** applied to protected request profiles to block suspicious request patterns.
+- **Bot detection (LIVE):** authentication, billing, chat, OAuth, and export profiles use `detectBot({ allow: [] })`, denying detected bots.
+- **Operation-specific rate limits:** keyed by the configured client IP characteristic (`ip.src`).
+  - Authentication: 10 requests per minute.
+  - Billing: 5 requests per minute.
+  - Chat: 20 requests per minute.
+  - OAuth: 10 requests per minute.
+  - Data export: 3 requests per hour.
+- **Fail-closed protection:** protected requests are rejected when Arcjet is not configured or its protection decision errors. They are not silently allowed through.
+- **Webhook profile:** uses Shield; provider signature verification and event idempotency are handled separately by the Stripe webhook endpoint.
 
-Client input is treated as untrusted. Server actions validate payloads with Zod, resolve the authenticated Supabase user on the server, and check organization-scoped permissions before privileged operations. Client-side state is never an authorization boundary.
+These controls are layered protections, not a guarantee that every route or every attack is covered. They do not replace authentication, authorization, database policies, or application validation.
 
-### Cryptographic Webhook Verification & Idempotency
+### PostgreSQL Row-Level Security & Tenant Roles
 
-Stripe webhook events are verified against the signature of the **raw request body** before privileged database writes occur. A unique event ledger prevents the same Stripe event from being processed more than once; failed processing releases the event record so Stripe can retry.
+Tenant data access is enforced with PostgreSQL Row-Level Security (RLS), role checks, grants, and database constraints—not just frontend visibility.
 
-### Granular Organization-Scoped RBAC
-
-Authorization is evaluated against membership in the target organization. The database defines four scoped roles:
+Organization membership uses these actual database roles:
 
 - `owner`
 - `admin`
 - `staff`
 - `customer`
 
-Database triggers protect owner assignment and membership changes against privilege escalation. A user's role in one organization is not a global administrative identity.
+Policies scope organization records to the caller's membership and permitted role. The database also protects owner membership and prevents ordinary users from assigning themselves the owner role.
 
-### Defense-in-Depth Bot & Abuse Mitigation
+Member-side tables—including `member_profiles`, `saved_profiles`, `profile_messages`, `schedule_requests`, and `mimi_usage`—use `auth.uid()` ownership policies. Resume storage is private and its storage policies scope objects to the authenticated user's folder.
 
-Arcjet Shield, bot detection, and operation-specific rate limits protect sensitive authentication, billing, chat, OAuth, and export paths. Cloudflare Turnstile is verified server-side for authentication flows. Protected operations fail closed when the protection service is unavailable.
+### Server-Side Validation & Authentication
 
-### Hardened HTTP Security Controls
+- Server actions validate user-supplied fields with Zod before database operations.
+- Supabase sessions are verified server-side; client-side state is not treated as authorization.
+- Cloudflare Turnstile is used in the authentication flow, with server-side Siteverify for the Google OAuth verification path and Supabase CAPTCHA validation for email/password authentication.
+- Privileged service-role writes are kept in server-side code and used only for operations that require them.
 
-The application applies a nonce-based Content Security Policy, restrictive directives for scripts, frames and object embedding, a Referrer Policy, and secure cookie attributes including `HttpOnly`, `SameSite=Lax`, and `Secure` in production. Security policy is enforced by middleware rather than relying on client components.
+### Stripe Webhook Signature Verification & Event Idempotency
 
-### Idempotent Mutations & Concurrency Integrity
+The Stripe webhook endpoint verifies the Stripe signature against the **raw request body** before processing an event. It records Stripe event IDs in a table with a primary key, so duplicate deliveries are not processed twice. Privileged database writes occur only after signature verification. If event processing fails, the event record is removed so Stripe can retry.
 
-Critical invariants are enforced atomically by PostgreSQL:
+### Database-Enforced Booking & Inventory Integrity
 
-- A GiST exclusion constraint prevents overlapping active bookings for the same resource—even when concurrent requests race.
-- Inventory reservation updates stock conditionally and derives prices from database records, not client-submitted totals.
-- Unique constraints and Stripe event IDs protect against duplicate records and repeated webhook processing.
-- Database checks and triggers enforce quantity, stock, plan, and membership constraints.
+- A PostgreSQL GiST exclusion constraint prevents overlapping non-canceled bookings for the same resource, including concurrent booking attempts.
+- Inventory reservation runs in a database function: stock is decremented conditionally, product prices are read from the database, and product rows are processed in a stable order.
+- Database constraints validate quantities, prices, stock, membership keys, and other critical fields.
+- Audit records are append-only through database triggers and privileges for the covered entities.
+
+### HTTP Policy & Session Cookies
+
+The middleware sets a nonce-based Content Security Policy and a Referrer Policy. It does **not** claim a fully strict CSP: the current policy permits inline styles. Supabase session cookies written through the middleware are set with `HttpOnly`, `SameSite=Lax`, and `Secure` in production.
 
 ## Application Capabilities
 
-- Multi-tenant organizations with scoped membership and store roles.
-- Service catalogs, appointment booking, and double-booking prevention.
-- Store products, inventory reservation, orders, and Stripe checkout/webhooks.
-- Subscription state and plan-limit enforcement.
+- Multi-tenant organizations and role-scoped store management.
+- Storefront products, inventory, and order checkout.
+- Service listings and appointment booking.
 - Member profiles, saved professionals, messages, and schedule requests.
-- Private per-user resume storage with file-type and size restrictions.
-- Mimi assistant endpoint with server-side provider credentials and usage controls.
-- Cookie-consent-gated analytics and member data export.
+- Private resume uploads with a 5 MB limit and document MIME-type restrictions.
+- Stripe subscriptions and verified webhook processing.
+- Mimi assistant endpoint with server-side provider configuration and usage controls.
 
 ## Technology Stack
 
 | Layer | Technology |
 |---|---|
 | Application | Next.js 15, React 19, TypeScript |
-| Database & identity | Supabase, PostgreSQL, Supabase Auth |
-| Data security | PostgreSQL RLS, constraints, triggers, scoped roles |
+| Database & authentication | Supabase, PostgreSQL, Supabase Auth |
 | Validation | Zod |
-| Abuse protection | Arcjet, Cloudflare Turnstile |
+| Request protection | Arcjet |
+| Authentication challenge | Cloudflare Turnstile |
 | Payments | Stripe |
-| Deployment | Vercel |
+| Hosting | Vercel |
 
 ## Repository Structure
 
@@ -79,7 +92,7 @@ saas-project/
     ├── src/
     │   ├── app/             # Routes, server actions and API endpoints
     │   ├── components/      # UI components
-    │   └── lib/             # Server clients, validation and security helpers
+    │   └── lib/             # Server clients and security helpers
     └── supabase/
         └── migrations/      # Database schema, RLS and integrity controls
 ```
@@ -87,8 +100,8 @@ saas-project/
 ## Run Locally
 
 1. Create a Supabase project.
-2. Run the migrations in `slotwise/supabase/migrations/` in order.
-3. Copy `slotwise/.env.example` to `slotwise/.env.local` and configure the required credentials. Keep secret values server-side; never commit real credentials.
+2. Apply the SQL migrations in `slotwise/supabase/migrations/` in order.
+3. Configure the environment variables described in `slotwise/.env.example`. Keep secrets server-side and never commit real credentials.
 4. Install dependencies and start the application:
 
 ```bash
@@ -97,12 +110,12 @@ npm install
 npm run dev
 ```
 
-5. Configure the Supabase Auth redirect URL for your local origin and configure Stripe's test-mode webhook endpoint when testing payment flows.
+5. Configure the Supabase Auth redirect URLs and the required Stripe test-mode webhook settings for local testing.
 
-For the detailed environment-variable list, setup notes, and member experience, see [the Slotwise application README](slotwise/README.md).
+See [the Slotwise application README](slotwise/README.md) for application-specific setup details.
 
-## Engineering Principle
+## Security Engineering Principle
 
 > In cybersecurity, the goal is to make the attack more expensive than the reward.
 
-Security controls are layered: the UI improves usability, server-side code validates and authorizes requests, and the database remains the final enforcement boundary for data access and critical invariants.
+Slotwise uses layered controls: Arcjet helps filter and rate-limit hostile traffic, server-side code validates and authorizes operations, and PostgreSQL enforces data ownership and critical integrity constraints.
