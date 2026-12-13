@@ -118,9 +118,9 @@ export default function ProfileForm({
       <div>
         <h3>Resume</h3>
         <p className="mute small">Optional. Private to your account. PDF, DOC or DOCX, up to 5 MB.</p>
-        {initialProfile.resume_name && (
+        {optimisticProfile.resume_name && (
           <p className="small">
-            Current file: <b>{initialProfile.resume_name}</b>
+            Current file: <b>{optimisticProfile.resume_name}</b>
             {signedResumeUrl && <> · <a className="view" href={signedResumeUrl} target="_blank" rel="noopener noreferrer">Open securely</a></>}
           </p>
         )}
