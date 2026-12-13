@@ -18,6 +18,7 @@ export default function AuthForms({
   siteKey: string
 }) {
   const [captchaToken, setCaptchaToken] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const onToken = useCallback((token: string) => setCaptchaToken(token), [])
   const emailBlocked = !siteKey || !captchaToken
 
@@ -37,7 +38,23 @@ export default function AuthForms({
         <input type="hidden" name="captchaToken" value={captchaToken} />
         <label className="field">Email<input name="email" type="email" placeholder="you@example.com" autoComplete="email" autoFocus required /></label>
         <label className="field">Password
-          <input name="password" type="password" placeholder={signup ? 'At least 10 characters' : 'Your password'} minLength={signup ? 10 : 1} autoComplete={signup ? 'new-password' : 'current-password'} required />
+          <span className="password-control">
+            <input name="password" type={showPassword ? 'text' : 'password'} placeholder={signup ? 'At least 10 characters' : 'Your password'} minLength={signup ? 10 : 1} autoComplete={signup ? 'new-password' : 'current-password'} required />
+            <button
+              type="button"
+              className="password-visibility"
+              onClick={() => setShowPassword((visible) => !visible)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-pressed={showPassword}
+              title={showPassword ? 'Hide password' : 'Show password'}
+            >
+              {showPassword ? (
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A10.8 10.8 0 0 1 12 5c5.2 0 8.7 4.6 9.5 6-.3.6-1.2 1.9-2.7 3.2M6.2 6.2C3.9 7.7 2.7 9.7 2.5 11c.8 1.4 4.3 6 9.5 6 1 0 2-.2 2.9-.5" /></svg>
+              ) : (
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" /><circle cx="12" cy="12" r="2.5" /></svg>
+              )}
+            </button>
+          </span>
         </label>
         <button className="btn blue" style={{ marginTop: 6 }} disabled={emailBlocked}>{signup ? 'Create account' : 'Log in'}</button>
       </form>
