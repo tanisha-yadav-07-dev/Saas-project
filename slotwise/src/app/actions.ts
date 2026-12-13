@@ -30,6 +30,10 @@ const SITE = () => {
   return parsed.origin
 }
 const uuid = z.string().uuid()
+// Keep the client and server password policy aligned with Supabase's configured
+// character classes. This set is based on Supabase's password-policy response.
+const passwordSpecials = "!@#$%^&*()_+-=[]{};':\"\\|<>?,./`~"
+const hasSupabasePasswordSpecial = (value: string) => [...passwordSpecials].some((character) => value.includes(character))
 
 const PRODUCTION_APP_HOSTS = new Set([
   'my-saas-project-tanisha-full-stack.vercel.app',
@@ -140,11 +144,11 @@ export async function googleSignIn(fd: FormData) {
 }
 
 export async function signIn(fd: FormData) {
-  if ((await protectServerAction('auth')) !== 'allowed') {
-    return back('/login', 'err', 'Authentication is temporarily unavailable or this request was blocked. Please try again later.')
-  }
   const next = safeNext(fd.get('next'), '/booking')
-  const here = `/login?next=${encodeURIComponent(next)}`
+  const here = `/login?mode=signin&next=${encodeURIComponent(next)}`
+  if ((await protectServerAction('auth')) !== 'allowed') {
+    return back(here, 'err', 'Authentication is temporarily unavailable or this request was blocked. Please try again later.')
+  }
   const p = z.object({ email, password: z.string().min(1).max(72), captchaToken: captchaTokenSchema }).safeParse(Object.fromEntries(fd))
   if (!p.success) return back(here, 'err', 'Complete the security check and enter your email and password.')
   const sb = await createClient()
@@ -165,7 +169,7 @@ export async function signUp(fd: FormData) {
   if ((await protectServerAction('auth')) !== 'allowed') {
     return back(here, 'err', 'Authentication is temporarily unavailable or this request was blocked. Please try again later.')
   }
-  const p = z.object({ email, password: z.string().min(10).max(72).refine((value) => /[a-z]/.test(value) && /[A-Z]/.test(value) && /[0-9]/.test(value) && /[^A-Za-z0-9]/.test(value)), captchaToken: captchaTokenSchema }).safeParse(Object.fromEntries(fd))
+  const p = z.object({ email, password: z.string().min(10).max(72).refine((value) => /[a-z]/.test(value) && /[A-Z]/.test(value) && /[0-9]/.test(value) && hasSupabasePasswordSpecial(value)), captchaToken: captchaTokenSchema }).safeParse(Object.fromEntries(fd))
   if (!p.success) return back(here, 'err', 'Complete the security check. Passwords must be 10–72 characters and include lowercase, uppercase, a number and a symbol.')
   const sb = await createClient()
   const { data, error } = await sb.auth.signUp({
