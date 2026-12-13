@@ -18,7 +18,7 @@ export default async function Booking({ searchParams }: { searchParams: Promise<
       <h1 className="display">Find the right professional.</h1>
       <p className="sub">Search specialists, explore their profiles, and request a time that works for you.</p>
       <Flash />
-      <Directory saved={(saved ?? []).map((s: { profile_id: string }) => s.profile_id)} initialCat={cat} initialQ={(sp.q ?? '').slice(0, 60)} />
+      <Directory saved={(saved ?? []).map((s: { profile_id: string }) => s.profile_id)} userId={user?.id ?? ''} initialCat={cat} initialQ={(sp.q ?? '').slice(0, 60)} />
     </main>
   )
 }

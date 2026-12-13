@@ -42,7 +42,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
               <AuthForms
                 signup={signup}
                 next={next}
-                googleNext={signup ? '/login?mode=signup&oauth_success=google' : next}
+                googleNext={next}
                 nonce={nonce}
                 siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? ''}
               />

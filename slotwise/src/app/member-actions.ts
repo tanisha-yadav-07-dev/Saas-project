@@ -1,6 +1,5 @@
 'use server'
 
-import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { back, explain, session } from '@/lib/act'
 
@@ -70,11 +69,22 @@ export async function finishOnboarding(): Promise<Result> {
   return error ? { ok: false, error: explain(error) } : { ok: true }
 }
 
+export async function getSavedProfiles(): Promise<string[]> {
+  const { sb, user } = await session()
+  if (!user) return []
+  const { data, error } = await sb
+    .from('saved_profiles')
+    .select('profile_id')
+    .eq('user_id', user.id)
+  if (error) throw new Error('Saved profiles could not be refreshed.')
+  return (data ?? []).map((row) => row.profile_id)
+}
+
 export async function toggleSave(id: string, on: boolean): Promise<Result> {
   const p = pid.safeParse(id)
   if (!p.success) return { ok: false, error: 'Invalid profile.' }
   const { sb, user } = await session()
-  if (!user) redirect('/login?next=/booking')
+  if (!user) return { ok: false, error: 'Sign in to save profiles.' }
   const { error } = on
     ? await sb.from('saved_profiles').upsert({ user_id: user.id, profile_id: p.data }, { onConflict: 'user_id,profile_id', ignoreDuplicates: true })
     : await sb.from('saved_profiles').delete().eq('user_id', user.id).eq('profile_id', p.data)

@@ -1,7 +1,7 @@
 'use server'
 
 import { z } from 'zod'
-import { back, explain, session } from '@/lib/act'
+import { explain, session } from '@/lib/act'
 
 const personaSchema = z.enum(['doctor', 'consultant', 'fitness_coach', 'other_coach']).or(z.literal(''))
 const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
@@ -45,7 +45,9 @@ async function detectResume(file: File): Promise<string | null> {
   return null
 }
 
-export async function saveMemberProfile(fd: FormData): Promise<never> {
+type SaveResult = { ok: true } | { ok: false; error: string }
+
+export async function saveMemberProfile(fd: FormData): Promise<SaveResult> {
   const parsed = profileSchema.safeParse({
     name: fd.get('name'),
     persona: fd.get('persona'),
@@ -53,10 +55,10 @@ export async function saveMemberProfile(fd: FormData): Promise<never> {
     end: fd.get('end'),
     tz: fd.get('tz'),
   })
-  if (!parsed.success) return back('/profile', 'err', parsed.error.issues[0]?.message ?? 'Check your profile details.')
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check your profile details.' }
 
   const { sb, user } = await session()
-  if (!user) return back('/login?next=%2Fprofile', 'err', 'Sign in to update your profile.')
+  if (!user) return { ok: false, error: 'Sign in to update your profile.' }
 
   const fields: Record<string, unknown> = {
     full_name: parsed.data.name,
@@ -71,9 +73,9 @@ export async function saveMemberProfile(fd: FormData): Promise<never> {
     if (!(candidate instanceof File) || candidate.size === 0) {
       // An empty file input means no replacement was selected.
     } else {
-      if (candidate.size > 5 * 1024 * 1024) return back('/profile', 'err', 'Resume must be 5 MB or smaller.')
+      if (candidate.size > 5 * 1024 * 1024) return { ok: false, error: 'Resume must be 5 MB or smaller.' }
       const contentType = await detectResume(candidate)
-      if (!contentType) return back('/profile', 'err', 'Resume must be a valid PDF, DOC or DOCX file.')
+      if (!contentType) return { ok: false, error: 'Resume must be a valid PDF, DOC or DOCX file.' }
       const safeName = candidate.name.replace(/[^\w .-]/g, '_').slice(0, 120) || 'resume'
       const path = `${user.id}/resume`
       const upload = await sb.storage.from('resumes').upload(path, candidate, {
@@ -81,7 +83,7 @@ export async function saveMemberProfile(fd: FormData): Promise<never> {
         upsert: true,
         cacheControl: '3600',
       })
-      if (upload.error) return back('/profile', 'err', 'Resume upload failed. Check the file and try again.')
+      if (upload.error) return { ok: false, error: 'Resume upload failed. Check the file and try again.' }
       fields.resume_path = path
       fields.resume_name = safeName
     }
@@ -95,12 +97,12 @@ export async function saveMemberProfile(fd: FormData): Promise<never> {
     .select('user_id')
     .maybeSingle()
 
-  if (updateError) return back('/profile', 'err', explain(updateError))
-  if (updated) return back('/profile', 'ok', 'Profile saved.')
+  if (updateError) return { ok: false, error: explain(updateError) }
+  if (updated) return { ok: true }
 
   // First profile creation is an INSERT. A concurrent insert is retried only for this user.
   const { error: insertError } = await sb.from('member_profiles').insert({ user_id: user.id, ...fields })
-  if (!insertError) return back('/profile', 'ok', 'Profile saved.')
+  if (!insertError) return { ok: true }
 
   if (insertError.code === '23505') {
     const { data: raced, error: retryError } = await sb
@@ -109,9 +111,9 @@ export async function saveMemberProfile(fd: FormData): Promise<never> {
       .eq('user_id', user.id)
       .select('user_id')
       .maybeSingle()
-    if (!retryError && raced) return back('/profile', 'ok', 'Profile saved.')
-    return back('/profile', 'err', explain(retryError ?? insertError))
+    if (!retryError && raced) return { ok: true }
+    return { ok: false, error: explain(retryError ?? insertError) }
   }
 
-  return back('/profile', 'err', explain(insertError))
+  return { ok: false, error: explain(insertError) }
 }

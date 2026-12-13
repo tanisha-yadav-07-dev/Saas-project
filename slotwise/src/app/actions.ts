@@ -1,6 +1,6 @@
 'use server'
 
-import { cookies, headers } from 'next/headers'
+import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { back, explain, session } from '@/lib/act'
@@ -30,6 +30,10 @@ const SITE = () => {
   return parsed.origin
 }
 const uuid = z.string().uuid()
+// Keep the client and server password policy aligned with Supabase's configured
+// character classes. This set is based on Supabase's password-policy response.
+const passwordSpecials = "!@#$%^&*()_+-=[]{};':\"\\|<>?,./`~"
+const hasSupabasePasswordSpecial = (value: string) => [...passwordSpecials].some((character) => value.includes(character))
 
 const PRODUCTION_APP_HOSTS = new Set([
   'my-saas-project-tanisha-full-stack.vercel.app',
@@ -119,8 +123,15 @@ export async function googleSignIn(fd: FormData) {
   if ((await protectServerAction('auth')) !== 'allowed') {
     return back('/login', 'err', 'Authentication is temporarily unavailable or this request was blocked. Please try again later.')
   }
-  const next = safeNext(fd.get('next'), '/booking')
+  const parsed = z.object({
+    next: z.string().max(2048).optional(),
+    captchaToken: captchaTokenSchema,
+  }).safeParse(Object.fromEntries(fd))
+  if (!parsed.success || !(await verifyTurnstile(parsed.data.captchaToken))) {
+    return back('/login', 'err', 'Security verification failed or expired. Complete the check again.')
+  }
 
+  const next = safeNext(parsed.data.next, '/booking')
   const callbackOrigin = await authOrigin()
   if (!callbackOrigin) return back('/login', 'err', 'This website address is not approved for Google sign-in.')
   const sb = await createClient()
@@ -132,60 +143,12 @@ export async function googleSignIn(fd: FormData) {
   redirect(data.url)
 }
 
-/**
- * The OAuth callback deliberately does not create a session. It stores the
- * one-time Supabase PKCE code in a short-lived HttpOnly cookie and sends the
- * browser to a Turnstile interstitial. Only this action exchanges the code,
- * after Cloudflare Siteverify succeeds on the server.
- */
-export async function completeGoogleSignIn(fd: FormData) {
-  const parsed = z.object({
-    flow: uuid,
-    next: z.string().max(2048).optional(),
-    captchaToken: captchaTokenSchema,
-  }).safeParse(Object.fromEntries(fd))
-
-  if (!parsed.success) return back('/login?oauth_error=google', 'err', 'Google sign-in could not be verified. Please try again.')
-
-  const { flow, captchaToken, next: rawNext } = parsed.data
-  const next = safeNext(rawNext, '/booking')
-  const cookieName = `slotwise_google_oauth_${flow}`
-  const cookieStore = await cookies()
-  const code = cookieStore.get(cookieName)?.value
-
-  if (!code || code.length > 2048) {
-    cookieStore.delete(cookieName)
-    return back('/login?oauth_error=google', 'err', 'Your Google sign-in expired. Please start again.')
-  }
-
-  if ((await protectServerAction('auth')) !== 'allowed') {
-    return back(`/auth/verify?flow=${flow}&next=${encodeURIComponent(next)}`, 'err', 'Authentication is temporarily unavailable or this request was blocked. Please retry.')
-  }
-
-  if (!(await verifyTurnstile(captchaToken))) {
-    return back(`/auth/verify?flow=${flow}&next=${encodeURIComponent(next)}`, 'err', 'Security verification failed. Complete the check again.')
-  }
-
-  // Consume the short-lived code cookie before exchanging it. Supabase also
-  // enforces the PKCE verifier and one-time authorization-code semantics.
-  cookieStore.delete(cookieName)
-  const supabase = await createClient()
-  const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code)
-  if (exchangeError) return back('/login?oauth_error=google', 'err', 'Google sign-in could not be completed. Please try again.')
-
-  // Confirm the server can validate the newly established Supabase session
-  // before reporting success or redirecting the browser.
-  const { data: { user }, error: userError } = await supabase.auth.getUser()
-  if (userError || !user) return back('/login?oauth_error=google', 'err', 'Google sign-in could not be confirmed. Please start again.')
-  redirect(next)
-}
-
 export async function signIn(fd: FormData) {
-  if ((await protectServerAction('auth')) !== 'allowed') {
-    return back('/login', 'err', 'Authentication is temporarily unavailable or this request was blocked. Please try again later.')
-  }
   const next = safeNext(fd.get('next'), '/booking')
-  const here = `/login?next=${encodeURIComponent(next)}`
+  const here = `/login?mode=signin&next=${encodeURIComponent(next)}`
+  if ((await protectServerAction('auth')) !== 'allowed') {
+    return back(here, 'err', 'Authentication is temporarily unavailable or this request was blocked. Please try again later.')
+  }
   const p = z.object({ email, password: z.string().min(1).max(72), captchaToken: captchaTokenSchema }).safeParse(Object.fromEntries(fd))
   if (!p.success) return back(here, 'err', 'Complete the security check and enter your email and password.')
   const sb = await createClient()
@@ -199,13 +162,15 @@ export async function signIn(fd: FormData) {
 }
 
 export async function signUp(fd: FormData) {
-  if ((await protectServerAction('auth')) !== 'allowed') {
-    return back('/login', 'err', 'Authentication is temporarily unavailable or this request was blocked. Please try again later.')
-  }
   const next = safeNext(fd.get('next'), '/booking')
-  const here = `/login?next=${encodeURIComponent(next)}`
-  const p = z.object({ email, password: z.string().min(10).max(72), captchaToken: captchaTokenSchema }).safeParse(Object.fromEntries(fd))
-  if (!p.success) return back(here, 'err', 'Complete the security check and use a valid email and password of at least 10 characters.')
+  // Every sign-up outcome must preserve the user's selected mode. Never
+  // silently fall back to the default login view after a registration POST.
+  const here = `/login?mode=signup&next=${encodeURIComponent(next)}`
+  if ((await protectServerAction('auth')) !== 'allowed') {
+    return back(here, 'err', 'Authentication is temporarily unavailable or this request was blocked. Please try again later.')
+  }
+  const p = z.object({ email, password: z.string().min(10).max(72).refine((value) => /[a-z]/.test(value) && /[A-Z]/.test(value) && /[0-9]/.test(value) && hasSupabasePasswordSpecial(value)), captchaToken: captchaTokenSchema }).safeParse(Object.fromEntries(fd))
+  if (!p.success) return back(here, 'err', 'Complete the security check. Password must contain 10–72 characters, at least one uppercase letter, one lowercase letter, one number and one supported special character.')
   const sb = await createClient()
   const { data, error } = await sb.auth.signUp({
     email: p.data.email,
@@ -215,7 +180,17 @@ export async function signUp(fd: FormData) {
       captchaToken: p.data.captchaToken,
     },
   })
-  if (error) return back(here, 'err', 'Could not create that account.')
+  if (error) {
+    // Keep account-existence details private while giving actionable guidance for
+    // the known Supabase CAPTCHA and password-policy failures.
+    if (error.code === 'weak_password') {
+      return back(here, 'err', 'Password must contain 10–72 characters, at least one uppercase letter, one lowercase letter, one number and one supported special character.')
+    }
+    if (error.code === 'captcha_failed') {
+      return back(here, 'err', 'Your security check expired or was already used. Complete the check again and submit once.')
+    }
+    return back(here, 'err', 'We could not complete registration. Check your details and try again.')
+  }
   if (data.session) redirect(next)
   return back(here, 'ok', 'Check your inbox to confirm your email.')
 }
