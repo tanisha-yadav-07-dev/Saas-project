@@ -35,7 +35,7 @@ export default function Directory({
   const saveMutation = useMutation({
     mutationFn: async ({ id, on }: { id: string; on: boolean }) => {
       const result = await toggleSave(id, on)
-      if (!result.ok) throw new Error(result.error)
+      if (!result.ok) throw new Error(`SAVE_REJECTED:${result.error}`)
       return { id, on }
     },
     onMutate: async ({ id, on }) => {
@@ -52,7 +52,7 @@ export default function Directory({
     },
     onError: (error, _variables, context) => {
       if (context?.previous) queryClient.setQueryData(savedKey, context.previous)
-      setSaveError(error instanceof Error ? error.message : 'Could not update saved profiles. Try again.')
+      setSaveError(error instanceof Error && error.message.startsWith('SAVE_REJECTED:') ? error.message.slice('SAVE_REJECTED:'.length) : 'Could not update saved profiles. Check your connection and try again.')
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: savedKey }),
   })
