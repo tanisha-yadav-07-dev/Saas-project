@@ -45,7 +45,16 @@ export default function Nav({ signedIn, name, userId }: { signedIn: boolean; nam
         <span className="spacer" />
         <nav className="tabs">
           {TABS.map(([label, href]) => (
-            <Link key={href} href={href} data-tour={`nav-${label.toLowerCase()}`} className={on(href) ? 'on' : ''}>{label}</Link>
+            <Link
+              key={href}
+              href={href}
+              // Prefetch only the public store directory; avoid background requests for user-specific routes.
+              prefetch={href === '/stores'}
+              data-tour={`nav-${label.toLowerCase()}`}
+              className={on(href) ? 'on' : ''}
+            >
+              {label}
+            </Link>
           ))}
           <button data-tour="nav-help" onClick={() => window.dispatchEvent(new Event('mimi:open'))}>Help</button>
         </nav>
