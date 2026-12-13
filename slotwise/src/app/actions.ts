@@ -165,8 +165,8 @@ export async function signUp(fd: FormData) {
   if ((await protectServerAction('auth')) !== 'allowed') {
     return back(here, 'err', 'Authentication is temporarily unavailable or this request was blocked. Please try again later.')
   }
-  const p = z.object({ email, password: z.string().min(10).max(72), captchaToken: captchaTokenSchema }).safeParse(Object.fromEntries(fd))
-  if (!p.success) return back(here, 'err', 'Complete the security check and use a valid email and password of at least 10 characters.')
+  const p = z.object({ email, password: z.string().min(10).max(72).refine((value) => /[a-z]/.test(value) && /[A-Z]/.test(value) && /[0-9]/.test(value) && /[^A-Za-z0-9]/.test(value)), captchaToken: captchaTokenSchema }).safeParse(Object.fromEntries(fd))
+  if (!p.success) return back(here, 'err', 'Complete the security check. Passwords must be 10–72 characters and include lowercase, uppercase, a number and a symbol.')
   const sb = await createClient()
   const { data, error } = await sb.auth.signUp({
     email: p.data.email,
@@ -176,7 +176,17 @@ export async function signUp(fd: FormData) {
       captchaToken: p.data.captchaToken,
     },
   })
-  if (error) return back(here, 'err', 'Could not create that account.')
+  if (error) {
+    // Keep account-existence details private while giving actionable guidance for
+    // the known Supabase CAPTCHA and password-policy failures.
+    if (error.code === 'weak_password') {
+      return back(here, 'err', 'Use 10–72 characters with lowercase, uppercase, a number and a symbol.')
+    }
+    if (error.code === 'captcha_failed') {
+      return back(here, 'err', 'Your security check expired or was already used. Complete the check again and submit once.')
+    }
+    return back(here, 'err', 'We could not complete registration. Check your details and try again.')
+  }
   if (data.session) redirect(next)
   return back(here, 'ok', 'Check your inbox to confirm your email.')
 }
