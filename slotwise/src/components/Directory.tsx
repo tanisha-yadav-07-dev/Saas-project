@@ -2,14 +2,60 @@
 
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
-import { toggleSave } from '@/app/member-actions'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { getSavedProfiles, toggleSave } from '@/app/member-actions'
 import { CATEGORIES, PROFILES, catLabel, inr, type CatId } from '@/lib/profiles'
 
-export default function Directory({ saved, initialCat, initialQ }: { saved: string[]; initialCat: CatId | 'all'; initialQ: string }) {
+export default function Directory({
+  saved,
+  userId,
+  initialCat,
+  initialQ,
+}: {
+  saved: string[]
+  userId: string
+  initialCat: CatId | 'all'
+  initialQ: string
+}) {
+  const queryClient = useQueryClient()
+  const savedKey = ['saved-profiles', userId] as const
+  const savedQuery = useQuery({
+    queryKey: savedKey,
+    queryFn: getSavedProfiles,
+    initialData: saved,
+    staleTime: 15_000,
+    enabled: !!userId,
+  })
+  const mine = useMemo(() => new Set(savedQuery.data ?? saved), [savedQuery.data, saved])
   const [cat, setCat] = useState<CatId | 'all'>(initialCat)
   const [q, setQ] = useState(initialQ)
-  const [mine, setMine] = useState(() => new Set(saved))
   const [onlySaved, setOnlySaved] = useState(false)
+  const [saveError, setSaveError] = useState('')
+
+  const saveMutation = useMutation({
+    mutationFn: async ({ id, on }: { id: string; on: boolean }) => {
+      const result = await toggleSave(id, on)
+      if (!result.ok) throw new Error(result.error)
+      return { id, on }
+    },
+    onMutate: async ({ id, on }) => {
+      await queryClient.cancelQueries({ queryKey: savedKey })
+      const previous = queryClient.getQueryData<string[]>(savedKey) ?? saved
+      queryClient.setQueryData<string[]>(savedKey, (current) => {
+        const next = new Set(current ?? saved)
+        if (on) next.add(id)
+        else next.delete(id)
+        return [...next]
+      })
+      setSaveError('')
+      return { previous }
+    },
+    onError: (error, _variables, context) => {
+      if (context?.previous) queryClient.setQueryData(savedKey, context.previous)
+      setSaveError(error instanceof Error ? error.message : 'Could not update saved profiles. Try again.')
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: savedKey }),
+  })
 
   const list = useMemo(() => {
     const s = q.trim().toLowerCase()
@@ -26,11 +72,13 @@ export default function Directory({ saved, initialCat, initialQ }: { saved: stri
     history.replaceState(null, '', qs ? `?${qs}` : location.pathname)
   }
 
-  async function save(id: string) {
-    const on = !mine.has(id)
-    setMine((m) => { const n = new Set(m); on ? n.add(id) : n.delete(id); return n })  // optimistic
-    const r = await toggleSave(id, on)
-    if (!r.ok) setMine((m) => { const n = new Set(m); on ? n.delete(id) : n.add(id); return n })
+  function save(id: string) {
+    if (!userId) {
+      setSaveError('Sign in to save profiles.')
+      return
+    }
+    if (saveMutation.isPending) return
+    saveMutation.mutate({ id, on: !mine.has(id) })
   }
 
   return (
@@ -52,6 +100,7 @@ export default function Directory({ saved, initialCat, initialQ }: { saved: stri
         <button className={`chip ${onlySaved ? 'on' : ''}`} aria-pressed={onlySaved} onClick={() => setOnlySaved((v) => !v)}>★ Saved</button>
       </div>
 
+      {saveError && <p className="flash err" role="alert" aria-live="polite">{saveError}</p>}
       {list.length ? (
         <div className="pgrid">
           {list.map((p) => (
@@ -64,7 +113,9 @@ export default function Directory({ saved, initialCat, initialQ }: { saved: stri
               <p className="pdesc">{p.bio}</p>
               <div className="pfoot">
                 <span><b>{inr(p.price)}</b> <small>/ session</small></span><span className="spacer" />
-                <button className="save" aria-pressed={mine.has(p.id)} aria-label={mine.has(p.id) ? 'Remove from saved' : 'Save profile'} onClick={() => save(p.id)}>{mine.has(p.id) ? '★' : '☆'}</button>
+                <button className="save" type="button" disabled={saveMutation.isPending} aria-busy={saveMutation.isPending}
+                  aria-pressed={mine.has(p.id)} aria-label={mine.has(p.id) ? 'Remove from saved' : 'Save profile'}
+                  onClick={() => save(p.id)}>{mine.has(p.id) ? '★' : '☆'}</button>
                 <Link href={`/booking/${p.id}`} className="view">View profile ↗</Link>
               </div>
               <p className="pnote">Sample profile — fictional and not connected to a booking account.</p>
