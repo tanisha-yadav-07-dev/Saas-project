@@ -503,7 +503,7 @@ export async function upgrade(fd: FormData) {
   const returnPath = p.data.return_to ?? dash(fd)
   const { sb, user } = await session()
   if (!user || !(await hasRole(sb, p.data.org_id, 'owner'))) return back(returnPath, 'err', 'Only owners manage billing.')
-  const price = p.data.plan === 'pro' ? process.env.STRIPE_PRICE_ID_PRO : process.env.STRIPE_PRICE_ID_BUSINESS
+  // Demo billing: both paid tiers intentionally use the same $5 Stripe test Price.\n  // Keep one server-only price configuration to prevent tier IDs drifting apart.\n  const price = process.env.STRIPE_PRICE_ID_PRO
   // Keep checkout in test mode until the full billing + webhook configuration is verified.
   if (!price || !process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_') || !process.env.STRIPE_WEBHOOK_SECRET || !process.env.SITE_URL) {
     return back(returnPath, 'err', 'Test billing is not fully configured yet. Please try again later.')
@@ -517,7 +517,7 @@ export async function upgrade(fd: FormData) {
       line_items: [{ price, quantity: 1 }],
       customer: sub?.stripe_customer_id ?? undefined,
       customer_email: sub?.stripe_customer_id ? undefined : user.email,
-      subscription_data: { metadata: { org_id: p.data.org_id } }, // the webhook finds the store through this
+      subscription_data: { metadata: { org_id: p.data.org_id, plan: p.data.plan } }, // signed webhook uses this server-selected tier
       success_url: `${SITE()}${returnPath}`,
       cancel_url: `${SITE()}${returnPath}`,
     })

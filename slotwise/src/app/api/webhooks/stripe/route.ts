@@ -58,7 +58,7 @@ export async function POST(req: Request) {
         const status = event.type === 'customer.subscription.deleted' ? 'canceled' : STATUS[sub.status]
         if (!orgId || !status) break
         const price = sub.items.data[0]?.price.id
-        const plan = price === process.env.STRIPE_PRICE_ID_BUSINESS ? 'enterprise' : price === process.env.STRIPE_PRICE_ID_PRO ? 'pro' : undefined
+        // Both demo tiers intentionally share the same $5 test Price. The plan is\n        // carried in Stripe subscription metadata set by the authenticated server action.\n        // Require the shared configured price to match before accepting that tier.\n        const requestedPlan = sub.metadata?.plan\n        const plan = (requestedPlan === 'pro' || requestedPlan === 'enterprise') &&\n          price === process.env.STRIPE_PRICE_ID_PRO ? requestedPlan : undefined
         await must(db.from('subscriptions').update({
           status, ...(plan && { plan }),
           stripe_subscription_id: sub.id,
