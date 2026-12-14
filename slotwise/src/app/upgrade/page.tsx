@@ -33,8 +33,8 @@ export default async function UpgradePage() {
     : { data: [] }
   const byOrg = new Map((subscriptions ?? []).map((sub: any) => [sub.org_id, sub]))
   const stripeBaseReady = Boolean(process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_') && process.env.STRIPE_WEBHOOK_SECRET && process.env.SITE_URL)
-  const proCheckoutReady = stripeBaseReady && Boolean(process.env.STRIPE_PRICE_ID_PRO)
-  const businessCheckoutReady = stripeBaseReady && Boolean(process.env.STRIPE_PRICE_ID_BUSINESS)
+  // Both paid demo tiers share one configured $5 Stripe test Price.
+  const paidCheckoutReady = stripeBaseReady && Boolean(process.env.STRIPE_PRICE_ID_PRO)
 
   return (
     <WorkspaceShell email={user.email ?? 'Account'}>
