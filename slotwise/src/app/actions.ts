@@ -503,7 +503,9 @@ export async function upgrade(fd: FormData) {
   const returnPath = p.data.return_to ?? dash(fd)
   const { sb, user } = await session()
   if (!user || !(await hasRole(sb, p.data.org_id, 'owner'))) return back(returnPath, 'err', 'Only owners manage billing.')
-  // Demo billing: both paid tiers intentionally use the same $5 Stripe test Price.\n  // Keep one server-only price configuration to prevent tier IDs drifting apart.\n  const price = process.env.STRIPE_PRICE_ID_PRO
+  // Demo billing: both paid tiers intentionally use the same $5 Stripe test Price.
+  // Keep one server-only price configuration to prevent tier IDs drifting apart.
+  const price = process.env.STRIPE_PRICE_ID_PRO
   // Keep checkout in test mode until the full billing + webhook configuration is verified.
   if (!price || !process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_') || !process.env.STRIPE_WEBHOOK_SECRET || !process.env.SITE_URL) {
     return back(returnPath, 'err', 'Test billing is not fully configured yet. Please try again later.')
